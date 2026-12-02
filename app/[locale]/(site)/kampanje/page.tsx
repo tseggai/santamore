@@ -9,6 +9,7 @@ import { SHORTLIST_SIZE } from "@/lib/proposals";
 import { CauseStatus } from "@/components/campaigns/CauseStatus";
 import { openFirst } from "@/lib/cause-status";
 import { formatCents } from "@/lib/money";
+import { PLEDGE_COLUMNS, withPledges, type PledgeRowBySlug } from "@/lib/pledges";
 import { createClient } from "@/lib/supabase/server";
 import { cachedPublic } from "@/lib/public-data";
 import { Link } from "@/i18n/navigation";
@@ -80,9 +81,15 @@ export default async function CampaignsIndexPage({
       const { data: profile } = await supabase.from("profiles").select("full_name").eq("id", auth.user.id).maybeSingle();
       member = { email: auth.user.email ?? "", fullName: profile?.full_name ?? "" };
     }
-    const { data } = await cachedPublic(["campaigns"], (pub) => pub.from("v_public_campaigns").select("*").order("starts_at", { ascending: false, nullsFirst: false }));
+    const [{ data }, { data: pledges }] = await cachedPublic(["campaigns"], (pub) =>
+      Promise.all([
+        pub.from("v_public_campaigns").select("*").order("starts_at", { ascending: false, nullsFirst: false }),
+        // Open pledges (migration 0090): in pledge mode a cause shows them, as its own page does.
+        pub.from("v_public_campaign_pledges").select(`slug, ${PLEDGE_COLUMNS}`).limit(200),
+      ]),
+    );
     // Open causes first; a completed one is read from its records, never set.
-    campaigns = openFirst((data ?? []) as CampaignRow[]);
+    campaigns = openFirst(withPledges((data ?? []) as CampaignRow[], pledges as PledgeRowBySlug[] | null));
   } catch {
     campaigns = [];
   }

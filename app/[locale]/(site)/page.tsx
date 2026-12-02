@@ -7,7 +7,7 @@ import { HeroSlides, type HeroSlide } from "@/components/home/HeroSlides";
 import { ProposalsList, type PublicProposal } from "@/components/proposals/ProposalsList";
 import { SponsorGrid, type PublicSponsor } from "@/components/partners/SponsorGrid";
 import { landingContent } from "@/content/site/landing";
-import { PLEDGE_COLUMNS, countPledges, type PledgeRowBySlug } from "@/lib/pledges";
+import { PLEDGE_COLUMNS, countPledges, withPledges, type PledgeRowBySlug } from "@/lib/pledges";
 import { formatCents } from "@/lib/money";
 import { fundraiserPhotoUrl, galleryImageUrl } from "@/lib/storage";
 import { cachedPublic } from "@/lib/public-data";
@@ -20,9 +20,11 @@ async function fetchLanding() {
   try {
     return await cachedPublic(["home"], async (supabase) => {
     const nowIso = new Date().toISOString();
-    const [pagePledges, summary, events, board, gallery, causes, proposals, sponsors, testMode, homePhoto] = await Promise.all([
-      // Open pledges (migration 0090): in pledge mode they count on the board.
+    const [pagePledges, causePledges, summary, events, board, gallery, causes, proposals, sponsors, testMode, homePhoto] = await Promise.all([
+      // Open pledges (migration 0090): in pledge mode they count on the board,
+      // and on each cause, as they do on the cause's own page.
       supabase.from("v_public_fundraiser_pledges").select(`slug, ${PLEDGE_COLUMNS}`).limit(2000),
+      supabase.from("v_public_campaign_pledges").select(`slug, ${PLEDGE_COLUMNS}`).limit(200),
       supabase.from("v_public_ledger_summary").select("received_cents, disbursed_cents").single(),
       supabase
         .from("v_public_events")
@@ -72,7 +74,10 @@ async function fetchLanding() {
         pagePledges.data as PledgeRowBySlug[] | null,
       ),
       gallery: (gallery.data ?? []) as { id: string; storage_path: string; caption: string | null; event_slug: string | null; campaign_slug: string | null }[],
-      causes: (causes.data ?? []) as { slug: string; title: string; goal_cents: number | null; raised_cents: number; donor_count: number; cover_path: string | null; ends_at: string | null }[],
+      causes: withPledges(
+        (causes.data ?? []) as { slug: string; title: string; goal_cents: number | null; raised_cents: number; donor_count: number; cover_path: string | null; ends_at: string | null }[],
+        causePledges.data as PledgeRowBySlug[] | null,
+      ),
       proposals: (proposals.data ?? []) as PublicProposal[],
       sponsors: sponsorYear ? sponsorRows.filter((row) => row.year === sponsorYear) : [],
       sponsorYear,
@@ -87,7 +92,7 @@ async function fetchLanding() {
       events: [] as { slug: string; name: string; starts_at: string; kind: "race" | "challenge" | "social"; venue: string | null; campaign_slug: string | null; campaign_title: string | null; cover_path: string | null }[],
       board: [] as { slug: string; title: string; raised_cents: number; donor_count: number; photo_path: string | null }[],
       gallery: [] as { id: string; storage_path: string; caption: string | null; event_slug: string | null; campaign_slug: string | null }[],
-      causes: [],
+      causes: [] as { slug: string; title: string; goal_cents: number | null; raised_cents: number; donor_count: number; cover_path: string | null; ends_at: string | null }[],
       proposals: [],
       sponsors: [] as PublicSponsor[],
       sponsorYear: null,

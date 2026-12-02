@@ -7,6 +7,7 @@ import { BeneficiaryStories, type PublicBeneficiary } from "@/components/benefic
 import { CauseLedgerDialog } from "@/components/campaigns/CauseLedgerDialog";
 import { CauseStatus } from "@/components/campaigns/CauseStatus";
 import { DonateButton } from "@/components/donate/DonateButton";
+import { isPledgeMode } from "@/lib/org";
 import type { GalleryImage } from "@/components/gallery/GalleryGrid";
 import { PublicGallery } from "@/components/gallery/PublicGallery";
 import { galleryImageUrl } from "@/lib/storage";
@@ -139,7 +140,7 @@ export function CampaignPageView({
               href={`/podrzi?kampanja=${campaign.slug}`}
               className="inline-flex h-12 items-center rounded-lg bg-red px-8 text-[16.5px] font-bold text-paper transition-colors hover:bg-red-dark"
             >
-              {tDonate("payVerb")}
+              {tDonate(isPledgeMode() ? "pledgeVerb" : "payVerb")}
             </DonateButton>
             {preview ? (
               <span className={secondaryButton}>{t("raiseCta")}</span>

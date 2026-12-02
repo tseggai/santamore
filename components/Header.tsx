@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import { DonateButton } from "@/components/donate/DonateButton";
+import { donateFromPath } from "@/lib/donate/path";
 import { isPledgeMode } from "@/lib/org";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import { MobileMenu } from "@/components/MobileMenu";
@@ -43,6 +44,8 @@ export default function Header({ notice = null }: { notice?: string | null }) {
   const t = useTranslations();
   const pathname = usePathname();
   const overHero = pathname === "/";
+  // On a fundraiser's page the header gives to that page, not to the cause at large.
+  const giveTo = donateFromPath(pathname);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -99,8 +102,8 @@ export default function Header({ notice = null }: { notice?: string | null }) {
           {/* the language is one tap away on every size; on a phone it sits before Donate */}
           <LocaleSwitcher variant={glass ? "dark" : "light"} />
           <DonateButton
-            request={{ kind: "campaign" }}
-            href="/podrzi"
+            request={giveTo.request}
+            href={giveTo.href}
             className="rounded-lg bg-red px-4 py-2 text-sm font-bold text-paper transition-colors hover:bg-red-dark"
           >
             {t(isPledgeMode() ? "nav.pledge" : "nav.donate")}
