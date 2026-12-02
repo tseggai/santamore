@@ -162,7 +162,7 @@ export default async function FundraiserPage({
               href={`/f/${fundraiser.slug}/podrzi`}
               className="inline-flex h-11 items-center rounded-lg bg-red px-7 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark"
             >
-              {tDonate("payVerb")}
+              {tDonate(isPledgeMode() ? "pledgeVerb" : "payVerb")}
             </DonateButton>
             <ShareButton
               title={fundraiser.title}
