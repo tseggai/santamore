@@ -34,6 +34,9 @@ export const FRAME_ART = {
 export type FrameArtKey = keyof typeof FRAME_ART;
 export type FrameArt = Record<FrameArtKey, CanvasImageSource>;
 
+/** The point on the white band, as fractions of the hat's canvas, that sits on a print's corner when the print wears the hat. */
+const HAT_SEAT = { x: 0.795, y: 0.274 };
+
 /** Where the red body sits inside the hat's canvas, as fractions: the box a photograph has to cover. */
 const HAT_WINDOW = { x: 0, y: 0.03, w: 0.78, h: 0.84 };
 
@@ -239,36 +242,42 @@ export function drawFrame(canvas: HTMLCanvasElement, input: FrameInput): void {
     light.addColorStop(1, "#08262E");
     ctx.fillStyle = light;
     ctx.fillRect(0, 0, W, H);
-    const cardWidth = story ? 820 : 700;
-    const border = story ? 36 : 30;
-    const cardFoot = story ? 170 : 140;
-    const pictureHeight = story ? 940 : 700;
+    const cardWidth = story ? 760 : 650;
+    const border = story ? 34 : 30;
+    const cardFoot = story ? 165 : 140;
+    const pictureHeight = story ? 900 : 690;
     const cardHeight = border + pictureHeight + cardFoot;
     const logoWidth = story ? 270 : 230;
     const below = 30 + 60 + artHeight("logoWhite", logoWidth);
-    const top = head + (story ? 120 : 110);
+    const top = head + (story ? 130 : 110);
     const bottom = H - foot - (story ? 60 : 44);
+    // The pile leans clockwise and sits a little right of centre, leaving room at its top-left corner for the hat.
+    const cx = W / 2 + 26;
     const cy = top + (bottom - top - below - cardHeight) / 2 + cardHeight / 2;
-    const turn = (-3.5 * Math.PI) / 180;
-    drawPrint(ctx, input.photo, W / 2 + 34, cy + 26, cardWidth, cardHeight, (5 * Math.PI) / 180, border, cardFoot);
-    drawPrint(ctx, input.photo, W / 2, cy, cardWidth, cardHeight, turn, border, cardFoot);
-    // The slogan is written on the print's foot, and the hat sits on its top-left corner, as if the print wore it.
+    const turn = (5 * Math.PI) / 180;
+    drawPrint(ctx, input.photo, cx + 30, cy + 22, cardWidth, cardHeight, (8.5 * Math.PI) / 180, border, cardFoot);
+    drawPrint(ctx, input.photo, cx, cy, cardWidth, cardHeight, turn, border, cardFoot);
+    // The slogan is written on the print's foot, turned with it.
     ctx.save();
-    ctx.translate(W / 2, cy);
+    ctx.translate(cx, cy);
     ctx.rotate(turn);
-    const fitted = fitSlogan(ctx, slogan, input.fonts, cardWidth - border * 2 - 20, 2, story ? 56 : 48, 30);
+    const fitted = fitSlogan(ctx, slogan, input.fonts, cardWidth - border * 2 - 20, 2, story ? 54 : 46, 30);
     const lineHeight = fitted.size * 1.14;
     ctx.textAlign = "center";
     ctx.fillStyle = "#000000";
     ctx.font = sloganFont(slogan, fitted.size, input.fonts);
     centredLines(ctx, fitted.lines, fitted.size, 0, cardHeight / 2 - cardFoot + (cardFoot - fitted.lines.length * lineHeight) / 2, lineHeight);
-    const hatWidth = story ? 300 : 250;
-    ctx.translate(-cardWidth / 2, -cardHeight / 2);
-    ctx.rotate((-8 * Math.PI) / 180);
+    ctx.restore();
+    // The hat, upright as in the icon, worn on the print's top-left corner: the corner sits under the white band
+    // and the print comes out from its right edge only, never below the hat.
+    const cornerX = cx - (cardWidth / 2) * Math.cos(turn) + (cardHeight / 2) * Math.sin(turn);
+    const cornerY = cy - (cardWidth / 2) * Math.sin(turn) - (cardHeight / 2) * Math.cos(turn);
+    const hatWidth = Math.min(story ? 290 : 250, (cornerX - 20) / HAT_SEAT.x);
+    ctx.save();
     ctx.shadowColor = "rgba(0,0,0,0.3)";
     ctx.shadowBlur = 24;
     ctx.shadowOffsetY = 10;
-    drawArt(ctx, input.art, "hat", -hatWidth * 0.3, -artHeight("hat", hatWidth) * 0.5, hatWidth);
+    drawArt(ctx, input.art, "hat", cornerX - HAT_SEAT.x * hatWidth, cornerY - HAT_SEAT.y * artHeight("hat", hatWidth), hatWidth);
     ctx.restore();
     ctx.textAlign = "center";
     ctx.fillStyle = "rgba(255,255,255,0.9)";

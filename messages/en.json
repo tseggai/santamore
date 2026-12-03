@@ -2722,7 +2722,7 @@
     "frameAlt": "Your photo in a Santamore frame: {slogan}, {event}",
     "delete": "Delete my photo",
     "deleteTitle": "Delete my photo",
-    "deleteBodyGallery": "Your photo is in this event's gallery on our site. Delete it and it is gone from the gallery and from our storage.",
+    "deleteBodyGallery": "Your photo will be added to this event's gallery. Delete it if you do not want it added.",
     "deleteBody": "Delete it and it is gone from our storage, and this link stops working.",
     "viewPhotos": "View event photos",
     "deleteConfirm": "Delete this photo for good? The link will stop working.",

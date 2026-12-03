@@ -2722,7 +2722,7 @@
     "frameAlt": "Vaša fotografija u Santamore okviru: {slogan}, {event}",
     "delete": "Obriši moju fotografiju",
     "deleteTitle": "Obriši moju fotografiju",
-    "deleteBodyGallery": "Vaša fotografija je u galeriji ovog događaja na našem sajtu. Ako je obrišete, nestaje iz galerije i iz našeg skladišta.",
+    "deleteBodyGallery": "Vaša fotografija će biti dodata u galeriju ovog događaja. Obrišite je ako ne želite da bude dodata.",
     "deleteBody": "Ako je obrišete, nestaje iz našeg skladišta i ovaj link prestaje da radi.",
     "viewPhotos": "Pogledaj fotografije sa događaja",
     "deleteConfirm": "Trajno obrisati ovu fotografiju? Link više neće raditi.",
