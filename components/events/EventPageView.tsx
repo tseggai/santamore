@@ -216,13 +216,16 @@ export function EventPageView({
   // Prices still on offer today. With the organiser taking registrations they are shown for information only, not offered here.
   const tiersShown = activeTiers(event.tiers);
   const tiersToday = withOrganizer ? [] : tiersShown;
+  // A gathering with tickets is a place to reserve, not a head count: the button and the lines beside it say so.
+  const ticketed = event.kind === "social" && tiersToday.length > 0;
+  const goingCta = ticketed ? t("reserveCta") : t("goingCta");
   const raceCta = external ? (withOrganizer ? t("runForUsCta") : t("registerCta")) : t("registerCta");
   const organizerCta = organizer ? t("registerWithCta", { name: organizer }) : t("organizerLink");
 
   const registerButton =
     registrationState === "open" ? (
       preview ? (
-        <span className={withOrganizer ? secondary : primary}>{event.kind === "social" ? t("goingCta") : event.kind === "challenge" ? t("joinCta") : raceCta}</span>
+        <span className={withOrganizer ? secondary : primary}>{event.kind === "social" ? goingCta : event.kind === "challenge" ? t("joinCta") : raceCta}</span>
       ) : event.kind === "challenge" ? (
         <ChallengeJoin eventSlug={event.slug} eventName={event.name} state={event.join ?? { signedIn: false, stravaConnected: false }} className={primary} />
       ) : (
@@ -239,7 +242,7 @@ export function EventPageView({
             bibsLeft,
             maxGuests: event.max_guests ?? 0,
           }}
-          label={event.kind === "social" ? t("goingCta") : raceCta}
+          label={event.kind === "social" ? goingCta : raceCta}
           className={withOrganizer ? secondary : primary}
         />
       )
@@ -296,12 +299,14 @@ export function EventPageView({
           <div>
             <p className={`type-eyebrow ${dark ? "text-paper/70" : "text-sea/80"}`}>{event.campaign_slug ? t("waysInHeading") : t("wayInHeading")}</p>
             <p className="mt-3 text-[16px] font-bold">
-              {event.kind === "social" ? t("wayGoing") : event.kind === "challenge" ? t("wayJoin") : withOrganizer ? t("wayRunOrganizer") : external ? t("wayRunTeam") : t("wayRun")}
+              {ticketed ? t("wayReserve") : event.kind === "social" ? t("wayGoing") : event.kind === "challenge" ? t("wayJoin") : withOrganizer ? t("wayRunOrganizer") : external ? t("wayRunTeam") : t("wayRun")}
             </p>
             <p className={`mt-1 text-[14.5px] leading-relaxed ${dark ? "text-paper/75" : "text-black/65"}`}>
-              {event.kind === "social"
-                ? t("wayGoingSub")
-                : event.kind === "challenge"
+              {ticketed
+                ? t(tiersToday.some((tier) => tier.table_seats) ? "wayReserveTablesSub" : "wayReserveSub")
+                : event.kind === "social"
+                  ? t("wayGoingSub")
+                  : event.kind === "challenge"
                   ? t("wayJoinSub")
                   : withOrganizer
                     ? t("wayRunOrganizerSub", { name: organizer ?? t("theOrganizer") })
