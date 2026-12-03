@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { LeaderboardList, type LeaderboardEntry } from "@/components/Leaderboard";
 import { ChallengeJoin, type ChallengeJoinState } from "@/components/events/ChallengeJoin";
-import { RegisterDialog } from "@/components/events/RegisterDialog";
+import { RegisterDialog, askToRegister } from "@/components/events/RegisterDialog";
 import { PerkRule, type PerkChallengeFields } from "@/components/perks/PerkRule";
 import type { GalleryImage } from "@/components/gallery/GalleryGrid";
 import { PublicGallery } from "@/components/gallery/PublicGallery";
@@ -131,11 +131,12 @@ export function EventPageView({
   const daysLeft = starts ? Math.ceil((starts.getTime() - now) / 86_400_000) : null;
 
   const taken = event.tier_taken ?? {};
-  const tierList = (rows: EventTier[]) => (
+  // A gathering's row opens the registration on that row, so the amount and the button are in one place.
+  const tierList = (rows: EventTier[], reserve = false) => (
     <ul className="mt-2">
       {rows.map((tier) => (
-        <li key={`${tier.distance ?? ""}:${tier.label}`} className="flex items-baseline justify-between gap-3 border-b-[0.5px] border-line py-2.5 text-[15px] last:border-b-0">
-          <span>
+        <li key={`${tier.distance ?? ""}:${tier.label}`} className="flex items-center justify-between gap-3 border-b-[0.5px] border-line py-2.5 text-[15px] last:border-b-0">
+          <span className="min-w-0 flex-1">
             {tier.label}
             {tier.until ? <span className="ml-2 text-[13px] text-black/55">{t("tierUntil", { date: fmt(tier.until) })}</span> : null}
             {tier.seats || tier.table_seats ? (
@@ -150,6 +151,23 @@ export function EventPageView({
           <span className="font-mono font-semibold tabular-nums">
             {tier.amount_cents === 0 ? t("free") : formatCents(tier.amount_cents, locale, { trimWholeCents: true })}
           </span>
+          {reserve ? (
+            tierSeatsLeft(tier, taken) === 0 ? (
+              <span className="w-28 shrink-0 text-center text-[14px] text-black/55">{t("tierFull")}</span>
+            ) : (
+              <a
+                href={`/${locale}/dogadjaji/${event.slug}/prijava`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  askToRegister(event.slug, tier.label);
+                }}
+                aria-label={`${t("reserveRow")}: ${tier.label}`}
+                className="w-28 shrink-0 rounded-lg bg-red px-3 py-2 text-center text-[14.5px] font-bold text-paper transition-colors hover:bg-red-dark"
+              >
+                {t("reserveRow")}
+              </a>
+            )
+          ) : null}
         </li>
       ))}
     </ul>
@@ -455,7 +473,7 @@ export function EventPageView({
           <h2 className="type-display text-2xl">{event.kind === "social" ? t("ticketsHeading") : t("tiersHeading")}</h2>
           {withOrganizer ? <p className="mt-2 text-[14px] text-black/60">{t("tiersOrganizerNote", { organizer: organizer || t("theOrganizer") })}</p> : null}
           {!withOrganizer ? <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-black/65">{t("contributionNote")}</p> : null}
-          <div className="max-w-md">{tierList(tiersShown)}</div>
+          <div className={ticketed && registrationState === "open" && !preview ? "max-w-xl" : "max-w-md"}>{tierList(tiersShown, ticketed && registrationState === "open" && !preview)}</div>
           {event.offers_shirts ? <p className="mt-3 text-[14px] text-black/60">{t("shirtsNote")}</p> : null}
         </section>
       ) : null}
