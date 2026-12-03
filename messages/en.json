@@ -572,6 +572,8 @@
       "reference": "Reference — required",
       "whatNext": "We match transfers usually within one working day and send you a note the moment we do.",
       "opsNote": "Your contribution goes to the cause in full. Sponsors pay for the event and our team.",
+      "introPledge": "You're registered for {event}, and your place is confirmed. Thank you for the contribution you pledged.",
+      "whatNextPledge": "Santamore is being registered and our bank account is on its way. As soon as it opens we'll email you the transfer details.",
       "introFree": "You're registered for {event}, and your place is confirmed."
     },
     "pledge": {
@@ -2127,6 +2129,7 @@
     "registeredTitle": "You're registered!",
     "confirmedTitle": "You're in!",
     "payInstructions": "Your place is confirmed either way. To send your contribution of {amount}, transfer it with the reference below. We match transfers usually within one working day.",
+    "payLater": "Your place is confirmed either way. You pledged {amount}. Our bank account is being opened; as soon as it is, we will email you the transfer details. Your reference: {reference}.",
     "opsNote": "Your contribution goes to the cause in full. Sponsors pay for the event and our team.",
     "paidNote": "Contribution received, thank you. See you at the start line.",
     "noFeeNote": "See you at the start line.",

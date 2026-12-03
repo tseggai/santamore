@@ -7,7 +7,7 @@ import { SepaPanel } from "@/components/donate/SepaPanel";
 import { RegistrationForm, type TierOption } from "@/components/events/RegistrationForm";
 import { activeTiers, parseTiers, tierSeatsLeft, type TierTaken } from "@/lib/events";
 import { formatCents } from "@/lib/money";
-import { getOrgBankDetails } from "@/lib/org";
+import { getOrgBankDetails, isPledgeMode } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 import { Link } from "@/i18n/navigation";
 import { routing, type Locale } from "@/i18n/routing";
@@ -104,7 +104,9 @@ export default async function EventRegistrationPage({
                 <p className="mt-0.5 text-[14.5px] text-black/65">
                   {[registration.distance, registration.tier_label, registration.shirt_size].filter(Boolean).join(" · ")}
                 </p>
-                {pendingPayment ? (
+                {pendingPayment && isPledgeMode() ? (
+                  <p className="mt-3 text-[14.5px] leading-relaxed text-black/70">{t("payLater", { amount: money(due), reference: registration.payment_reference ?? "" })}</p>
+                ) : pendingPayment ? (
                   <>
                     <p className="mt-3 text-[14.5px] leading-relaxed text-black/70">{t("payInstructions", { amount: money(due) })}</p>
                     <div className="mt-3">

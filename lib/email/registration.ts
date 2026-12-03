@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 
 import { bankLines } from "@/lib/email/donation";
 import { formatCents, type Cents } from "@/lib/money";
+import { isPledgeMode } from "@/lib/org";
 import type { Locale } from "@/i18n/routing";
 import type { EmailMessage } from "@/lib/email/send";
 
@@ -40,19 +41,20 @@ export async function buildRegistrationEmail(
   const amount = formatCents(input.amountDueCents, input.locale);
 
   const pledged = input.amountDueCents > 0;
+  // No bank account yet: the pledge is recorded and the transfer details follow once it opens.
+  const awaitingAccount = isPledgeMode();
   const rows: Array<[string, string]> = [
     [t("event"), input.eventName],
     ...(input.distance ? [[t("distance"), input.distance] as [string, string]] : []),
     ...(pledged
       ? ([
-          [t("beneficiary"), bank.name],
-          [t("iban"), bank.iban],
+          ...(awaitingAccount ? [] : ([[t("beneficiary"), bank.name], [t("iban"), bank.iban]] as Array<[string, string]>)),
           [t("amount"), amount],
           [t("reference"), input.reference],
         ] as Array<[string, string]>)
       : []),
   ];
-  const intro = pledged ? t("intro", { event: input.eventName }) : t("introFree", { event: input.eventName });
+  const intro = pledged ? t(awaitingAccount ? "introPledge" : "intro", { event: input.eventName }) : t("introFree", { event: input.eventName });
 
   const text = [
     t("greeting", { name: input.name }),
@@ -61,7 +63,7 @@ export async function buildRegistrationEmail(
     "",
     ...rows.map(([label, value]) => `${label}: ${value}`),
     "",
-    ...(pledged ? [t("whatNext")] : []),
+    ...(pledged ? [t(awaitingAccount ? "whatNextPledge" : "whatNext")] : []),
     t("opsNote"),
   ].join("\n");
 
@@ -78,7 +80,7 @@ export async function buildRegistrationEmail(
       )
       .join("\n    ")}
   </div>
-  ${pledged ? `<p>${escapeHtml(t("whatNext"))}</p>` : ""}
+  ${pledged ? `<p>${escapeHtml(t(awaitingAccount ? "whatNextPledge" : "whatNext"))}</p>` : ""}
   <p style="color:rgba(54,67,75,0.75);font-size:13px;">${escapeHtml(t("opsNote"))}</p>
 </div>`;
 

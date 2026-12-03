@@ -9,6 +9,7 @@ import { SignInForm } from "@/components/admin/SignInForm";
 import { SepaPanel } from "@/components/donate/SepaPanel";
 import { RegistrationForm, type TierOption } from "@/components/events/RegistrationForm";
 import { formatCents } from "@/lib/money";
+import { hasBankDetails } from "@/lib/org";
 import type { Locale } from "@/i18n/routing";
 
 export interface RegisterEvent {
@@ -178,7 +179,9 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
                             ))}
                           </ul>
                         ) : null}
-                        {pendingPayment ? (
+                        {pendingPayment && !hasBankDetails(state.bank) ? (
+                          <p className="mt-3 text-[14.5px] leading-relaxed text-black/70">{t("payLater", { amount: money(due), reference: registration.payment_reference ?? "" })}</p>
+                        ) : pendingPayment ? (
                           <>
                             <p className="mt-3 text-[14.5px] leading-relaxed text-black/70">{t("payInstructions", { amount: money(due) })}</p>
                             <div className="mt-3">
