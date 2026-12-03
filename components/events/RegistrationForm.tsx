@@ -54,6 +54,7 @@ export function RegistrationForm({
   hosting = "own",
   bibsLeft = null,
   maxGuests = 0,
+  initialTier = null,
   defaultName,
   defaultEmail,
   onDone,
@@ -69,6 +70,8 @@ export function RegistrationForm({
   bibsLeft?: number | null;
   /** A gathering: how many people this member may bring. */
   maxGuests?: number;
+  /** The tier the form opens on, when the person chose one on the event page. */
+  initialTier?: string | null;
   defaultName: string;
   defaultEmail: string;
   /** Overlay mode: called after a successful registration instead of navigating. */
@@ -86,7 +89,7 @@ export function RegistrationForm({
   const [shirtSize, setShirtSize] = useState<(typeof SIZES)[number]>("M");
   // The prices on offer for the chosen distance (a price without a distance is for all).
   const tiersHere = tiers.filter((tier) => !tier.distance || tier.distance === (distance || null));
-  const [tierLabel, setTierLabel] = useState((tiersHere.find((tier) => tier.seatsLeft !== 0) ?? tiersHere[0])?.label ?? "");
+  const [tierLabel, setTierLabel] = useState((tiersHere.find((tier) => tier.label === initialTier && tier.seatsLeft !== 0) ?? tiersHere.find((tier) => tier.seatsLeft !== 0) ?? tiersHere[0])?.label ?? "");
   const chooseDistance = (next: string) => {
     setDistance(next);
     const offered = tiers.filter((tier) => !tier.distance || tier.distance === next);

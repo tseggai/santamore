@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { MAX_CENTS } from "@/lib/money";
 import { slugify } from "@/lib/slug";
+import { revalidatePublic } from "@/lib/public-data";
 import { createClient } from "@/lib/supabase/server";
 
 // Staff-session actions; the events_staff_* RLS policies from migration
@@ -154,6 +155,8 @@ export async function saveEvent(input: unknown): Promise<EventActionResult> {
 
   revalidatePath("/[locale]/admin/dogadjaji", "page");
   revalidatePath("/[locale]/dogadjaji", "layout");
+  // The event pages read through the one-minute public cache: a change made here shows at once.
+  revalidatePublic();
   revalidatePath("/[locale]", "page");
   return { ok: true, id: saved.id };
 }
@@ -175,6 +178,8 @@ export async function setEventPublished(input: unknown): Promise<EventActionResu
 
   revalidatePath("/[locale]/admin/dogadjaji", "page");
   revalidatePath("/[locale]/dogadjaji", "layout");
+  // The event pages read through the one-minute public cache: a change made here shows at once.
+  revalidatePublic();
   return { ok: true };
 }
 
@@ -228,6 +233,8 @@ export async function setEventsPublished(input: unknown): Promise<EventActionRes
 
   revalidatePath("/[locale]/admin/dogadjaji", "page");
   revalidatePath("/[locale]/dogadjaji", "layout");
+  // The event pages read through the one-minute public cache: a change made here shows at once.
+  revalidatePublic();
   revalidatePath("/[locale]", "page");
   return { ok: true };
 }
@@ -282,6 +289,8 @@ export async function deleteEvents(input: unknown): Promise<EventDeleteResult> {
   if (deleted > 0) {
     revalidatePath("/[locale]/admin/dogadjaji", "layout");
     revalidatePath("/[locale]/dogadjaji", "layout");
+  // The event pages read through the one-minute public cache: a change made here shows at once.
+  revalidatePublic();
     revalidatePath("/[locale]", "page");
   }
   return { ok: true, blocked, deleted };
