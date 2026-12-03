@@ -267,7 +267,14 @@ export function EventPageView({
     ) : null;
 
   return (
-    <div className={`mx-auto max-w-3xl px-5 py-12 sm:py-14 ${preview ? "pointer-events-none select-none" : ""}`}>
+    <>
+    {/* the cover leads the page, edge to edge */}
+    {cover ? (
+      <div className="relative aspect-[16/9] max-h-[min(72vh,720px)] w-full bg-mist">
+        <Image src={cover} alt="" fill priority sizes="100vw" className="object-cover" />
+      </div>
+    ) : null}
+    <div className={`mx-auto max-w-3xl px-5 ${cover ? "pb-12 pt-8 sm:pb-14 sm:pt-10" : "py-12 sm:py-14"} ${preview ? "pointer-events-none select-none" : ""}`}>
       {/* 1 — what it is */}
       <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-sea/80">
         {kindLabel}
@@ -277,9 +284,6 @@ export function EventPageView({
       <h1 className="type-display mt-2 text-4xl leading-[1.05] sm:text-5xl">{event.name || "…"}</h1>
       {event.description ? (
         <p className="mt-4 max-w-2xl whitespace-pre-line text-[17px] leading-relaxed text-black/80">{event.description}</p>
-      ) : null}
-      {cover ? (
-        <Image src={cover} alt="" width={1200} height={675} priority className="mt-6 aspect-[16/9] w-full rounded-lg bg-mist object-cover" />
       ) : null}
 
       {/* 2 — the facts */}
@@ -388,48 +392,6 @@ export function EventPageView({
         </div>
       </div>
 
-      {/* share: the link carries a live card with the figures below */}
-      {event.campaign_slug && event.progress && !preview ? (() => {
-        const p = event.progress;
-        const money = (cents: number) => formatCents(cents, locale, { trimWholeCents: true });
-        const pct = p.goalCents && p.goalCents > 0 ? Math.min(100, Math.round((p.raisedCents / p.goalCents) * 100)) : 0;
-        const cause = event.campaign_title ?? "";
-        return (
-          <section className="mt-6 rounded-lg bg-mist p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <p className="type-eyebrow text-sea/80">{t("share")}</p>
-                <p className="mt-2 font-mono text-[22px] font-bold tabular-nums">
-                  {money(p.raisedCents)}
-                  {p.goalCents ? <span className="text-[15px] font-medium text-black/50"> / {money(p.goalCents)}</span> : null}
-                </p>
-                <p className="mt-0.5 text-[14.5px] text-black/70">{t("progressRaisedFor", { cause })}</p>
-                {p.goalCents ? (
-                  <span className="mt-2 block h-[6px] max-w-md overflow-hidden rounded-[3px] bg-mist-2">
-                    <span className="block h-full rounded-[3px] bg-sea" style={{ width: `${Math.max(2, pct)}%` }} />
-                  </span>
-                ) : null}
-                <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[13.5px] tabular-nums text-black/60">
-                  <span>{t("progressDonors", { count: p.donorCount })}</span>
-                  <span>{t("progressToday", { amount: money(p.todayCents) })}</span>
-                  {p.eventDayCents > 0 || finished ? <span>{t("progressEventDay", { amount: money(p.eventDayCents) })}</span> : null}
-                </p>
-                <p className="mt-2 text-[13.5px] leading-relaxed text-black/60">{t("shareSub")}</p>
-              </div>
-              <ShareButton
-                title={event.name}
-                path={`/${locale}/dogadjaji/${event.slug}`}
-                text={t("shareMessage", { name: event.name, amount: money(p.raisedCents), cause })}
-                label={t("share")}
-                copiedLabel={tDonate("copied")}
-                variant="ghost"
-                className={secondary}
-              />
-            </div>
-          </section>
-        );
-      })() : null}
-
       {/* 4 — the details, by kind */}
       {event.kind === "race" && event.distances.length > 0 ? (
         // Each distance is a card: its name, its places, and the suggested contributions that apply to it (its own and the general ones).
@@ -477,6 +439,46 @@ export function EventPageView({
           {event.offers_shirts ? <p className="mt-3 text-[14px] text-black/60">{t("shirtsNote")}</p> : null}
         </section>
       ) : null}
+
+      {/* share, under the amounts: the link carries a live card with the figures below */}
+      {event.campaign_slug && event.progress && !preview ? (() => {
+        const p = event.progress;
+        const money = (cents: number) => formatCents(cents, locale, { trimWholeCents: true });
+        const pct = p.goalCents && p.goalCents > 0 ? Math.min(100, Math.round((p.raisedCents / p.goalCents) * 100)) : 0;
+        const cause = event.campaign_title ?? "";
+        return (
+          <section className="mt-10 rounded-lg bg-mist p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="type-eyebrow text-sea/80">{t("share")}</p>
+              <ShareButton
+                title={event.name}
+                path={`/${locale}/dogadjaji/${event.slug}`}
+                text={t("shareMessage", { name: event.name, amount: money(p.raisedCents), cause })}
+                label={t("share")}
+                copiedLabel={tDonate("copied")}
+                variant="ghost"
+                className={secondary}
+              />
+            </div>
+            <p className="mt-4 font-mono text-[22px] font-bold tabular-nums">
+              {money(p.raisedCents)}
+              {p.goalCents ? <span className="text-[15px] font-medium text-black/50"> / {money(p.goalCents)}</span> : null}
+            </p>
+            <p className="mt-0.5 text-[14.5px] text-black/70">{t("progressRaisedFor", { cause })}</p>
+            {p.goalCents ? (
+              <span className="mt-3 block h-[6px] w-full overflow-hidden rounded-[3px] bg-mist-2">
+                <span className="block h-full rounded-[3px] bg-sea" style={{ width: `${Math.max(2, pct)}%` }} />
+              </span>
+            ) : null}
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[13.5px] tabular-nums text-black/60">
+              <span>{t("progressDonors", { count: p.donorCount })}</span>
+              <span>{t("progressToday", { amount: money(p.todayCents) })}</span>
+              {p.eventDayCents > 0 || finished ? <span>{t("progressEventDay", { amount: money(p.eventDayCents) })}</span> : null}
+            </p>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-black/60">{t("shareSub")}</p>
+          </section>
+        );
+      })() : null}
 
       {event.kind === "challenge" ? (
         <section className="mt-10">
@@ -530,5 +532,6 @@ export function EventPageView({
         </Link>
       </p>
     </div>
+    </>
   );
 }
