@@ -41,3 +41,13 @@ export function ImageIcon() {
     </svg>
   );
 }
+
+/** A camera: the photo booth. */
+export function CameraIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5">
+      <path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1z" {...stroke} />
+      <circle cx="12" cy="13.5" r="3.4" {...stroke} />
+    </svg>
+  );
+}

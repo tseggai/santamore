@@ -9,7 +9,7 @@ import { EventForm, type EventFormValues, type Option } from "@/components/admin
 import type { GalleryAdminItem } from "@/components/admin/GalleryManager";
 import type { PerkChallengeAdminRow } from "@/components/admin/OffersPanel";
 import { Chip, DataTable, Thumb, bulkButton, iconButton, rowButton, type Column } from "@/components/console/DataTable";
-import { ExternalIcon, EyeIcon } from "@/components/Icons";
+import { CameraIcon, ExternalIcon, EyeIcon } from "@/components/Icons";
 import { StravaWebhookButton } from "@/components/admin/StravaWebhookPanel";
 import { PageHeader } from "@/components/console/PageHeader";
 import { SidePanel } from "@/components/console/SidePanel";
@@ -221,12 +221,17 @@ export function EventsManager({
           offers={openEvent?.offers}
           gallery={openEvent?.gallery}
           onDone={() => setOpen("")}
-          extra={canManage && openEvent ? (
+          extra={openEvent ? (
             <>
-              <TestFlagButtons kind="event" ids={[openEvent.id]} isTest={isTest} disabled={busy === "bulk"} className="rounded-lg bg-paper px-3 py-2 text-[14px] font-semibold transition-colors hover:bg-mist-2 disabled:opacity-60" />
-              <button type="button" disabled={busy === "bulk"} onClick={() => void remove([openEvent.id], () => undefined)} className="rounded-lg px-3 py-2 text-[14px] font-semibold text-red-dark transition-colors hover:bg-mist-2 disabled:opacity-60">
-                {t("evDelete")}
-              </button>
+              <Link href={`/admin/dogadjaji/foto?event=${openEvent.id}`} className="rounded-lg bg-paper px-3 py-2 text-[14px] font-semibold transition-colors hover:bg-mist-2">
+                {t("eventsTabPhotoBooth")}
+              </Link>
+              {canManage ? <TestFlagButtons kind="event" ids={[openEvent.id]} isTest={isTest} disabled={busy === "bulk"} className="rounded-lg bg-paper px-3 py-2 text-[14px] font-semibold transition-colors hover:bg-mist-2 disabled:opacity-60" /> : null}
+              {canManage ? (
+                <button type="button" disabled={busy === "bulk"} onClick={() => void remove([openEvent.id], () => undefined)} className="rounded-lg px-3 py-2 text-[14px] font-semibold text-red-dark transition-colors hover:bg-mist-2 disabled:opacity-60">
+                  {t("evDelete")}
+                </button>
+              ) : null}
             </>
           ) : null}
           onCreated={(id) => setOpen(id)}
@@ -257,6 +262,9 @@ export function EventsManager({
                 <EyeIcon />
               </button>
             )}
+            <Link href={`/admin/dogadjaji/foto?event=${e.id}`} className={iconButton} aria-label={t("eventsTabPhotoBooth")} title={t("eventsTabPhotoBooth")}>
+              <CameraIcon />
+            </Link>
             <button type="button" disabled={busy === e.id} onClick={() => togglePublished(e)} className={rowButton}>
               {e.is_published ? t("galleryUnpublish") : t("galleryPublish")}
             </button>
