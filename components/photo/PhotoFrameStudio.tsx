@@ -69,10 +69,11 @@ function DesignIcon({ design }: { design: FrameDesign }) {
       ) : (
         <>
           <rect x="1" y="1" width="22" height="30" rx="2.5" fill="#0E3A46" />
-          <rect x="6.500" y="7" width="13" height="17" rx="0.800" fill="#fff" opacity="0.55" transform="rotate(6 13 15.500)" />
-          <rect x="5" y="6.500" width="13" height="17" rx="0.800" fill="#fff" transform="rotate(-5 11.500 15)" />
-          <rect x="6.300" y="7.800" width="10.400" height="11.500" fill={photo} transform="rotate(-5 11.500 15)" />
-          <path d="M3 9.200 6.200 4.600l3.600-0.600-1.700 6z" fill="#F35353" />
+          <rect x="7.500" y="8" width="13" height="17" rx="0.800" fill="#fff" opacity="0.55" transform="rotate(10 14 16.500)" />
+          <rect x="6.500" y="7.500" width="13" height="17" rx="0.800" fill="#fff" transform="rotate(5 13 16)" />
+          <rect x="7.800" y="8.800" width="10.400" height="11.500" fill={photo} transform="rotate(5 13 16)" />
+          <path d="M2.500 8.400 5.300 4.300l3.400-0.600-1.500 5.700z" fill="#F35353" />
+          <path d="M8.900 3l1.500 0.900-1.900 6.700-1.700-0.100z" fill="#fff" stroke="#000" strokeWidth="0.600" strokeLinejoin="round" />
         </>
       )}
     </svg>
@@ -240,7 +241,7 @@ export function PhotoFrameStudio({
                 </button>
               ))}
             </div>
-            <span aria-hidden className="mx-1 h-8 w-px shrink-0 bg-black/15" />
+            <span aria-hidden className="mx-1.5 h-10 w-0.5 shrink-0 rounded-full bg-black/45" />
             <div role="group" aria-label={t("shapeLabel")} className="flex gap-1.5">
               {(Object.keys(FRAME_SHAPES) as FrameShape[]).map((key) => (
                 <button key={key} type="button" aria-pressed={shape === key} aria-label={t(`shape.${key}`)} title={t(`shape.${key}`)} onClick={() => choose(design, key)} className={pick(shape === key)}>
