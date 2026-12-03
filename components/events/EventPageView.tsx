@@ -12,7 +12,7 @@ import type { GalleryImage } from "@/components/gallery/GalleryGrid";
 import { PublicGallery } from "@/components/gallery/PublicGallery";
 import { ShareButton } from "@/components/ShareButton";
 import { galleryImageUrl } from "@/lib/storage";
-import { activeTiers, tiersFor, type EventDistance, type EventTier } from "@/lib/events";
+import { activeTiers, tierSeatsLeft, tiersFor, type EventDistance, type EventTier, type TierTaken } from "@/lib/events";
 import { formatCents } from "@/lib/money";
 import { Link } from "@/i18n/navigation";
 import { htmlLang, type Locale } from "@/i18n/routing";
@@ -55,6 +55,8 @@ export interface EventView {
   registration_closes_at: string | null;
   distances: EventDistance[];
   tiers: EventTier[];
+  /** Places taken per tier label, for the tiers that have a number of places. */
+  tier_taken?: TierTaken;
   offers_shirts?: boolean;
   going_count?: number;
   /** Public cause the event raises for; without one there are no fundraising pages. */
@@ -128,6 +130,7 @@ export function EventPageView({
   const sameDay = starts && event.ends_at ? fmt(event.starts_at) === fmt(event.ends_at) : true;
   const daysLeft = starts ? Math.ceil((starts.getTime() - now) / 86_400_000) : null;
 
+  const taken = event.tier_taken ?? {};
   const tierList = (rows: EventTier[]) => (
     <ul className="mt-2">
       {rows.map((tier) => (
@@ -135,6 +138,14 @@ export function EventPageView({
           <span>
             {tier.label}
             {tier.until ? <span className="ml-2 text-[13px] text-black/55">{t("tierUntil", { date: fmt(tier.until) })}</span> : null}
+            {tier.seats || tier.table_seats ? (
+              <span className="block text-[14px] text-black/60">
+                {[
+                  tier.table_seats ? t("tierTables", { count: tier.table_seats }) : null,
+                  tier.seats ? (tierSeatsLeft(tier, taken) === 0 ? t("tierFull") : t("tierSeatsOf", { left: tierSeatsLeft(tier, taken) ?? 0, seats: tier.seats })) : null,
+                ].filter(Boolean).join(" · ")}
+              </span>
+            ) : null}
           </span>
           <span className="font-mono font-semibold tabular-nums">
             {tier.amount_cents === 0 ? t("free") : formatCents(tier.amount_cents, locale, { trimWholeCents: true })}
@@ -221,7 +232,7 @@ export function EventPageView({
             name: event.name,
             kind: event.kind,
             distances: event.distances.map((d) => d.name),
-            tiers: tiersToday.map((tier) => ({ label: tier.label, amountCents: tier.amount_cents, until: tier.until ?? null, distance: tier.distance ?? null })),
+            tiers: tiersToday.map((tier) => ({ label: tier.label, amountCents: tier.amount_cents, until: tier.until ?? null, distance: tier.distance ?? null, seatsLeft: tierSeatsLeft(tier, taken), tableSeats: tier.table_seats ?? null })),
             offersShirts: Boolean(event.offers_shirts),
             hosting: external ? "external" : "own",
             externalUrl: event.external_url ?? null,

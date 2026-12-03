@@ -26,7 +26,10 @@ const tierSchema = z.object({
   until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   /** The distance this price is for; null for every distance. */
   distance: z.string().trim().max(40).nullable().optional(),
-});
+  /** A gathering: the places in this tier, and the size of one table when a party may take a whole one. */
+  seats: z.number().int().min(1).max(5000).nullable().optional(),
+  table_seats: z.number().int().min(2).max(50).nullable().optional(),
+}).refine((tier) => !tier.table_seats || !tier.seats || tier.table_seats <= tier.seats, { message: "a table cannot hold more than the tier has seats", path: ["table_seats"] });
 
 const distanceSchema = z.object({
   name: z.string().trim().min(1).max(40),
@@ -108,7 +111,7 @@ export async function saveEvent(input: unknown): Promise<EventActionResult> {
     registration_opens_at: challenge ? null : data.registrationOpensAt,
     registration_closes_at: challenge ? null : data.registrationClosesAt,
     distances: data.distances,
-    price_tiers: (challenge ? [] : data.priceTiers).map((tier) => ({ label: tier.label, amount_cents: tier.amount_cents, ...(tier.until ? { until: tier.until } : {}), ...(tier.distance ? { distance: tier.distance } : {}) })),
+    price_tiers: (challenge ? [] : data.priceTiers).map((tier) => ({ label: tier.label, amount_cents: tier.amount_cents, ...(tier.until ? { until: tier.until } : {}), ...(tier.distance ? { distance: tier.distance } : {}), ...(data.kind === "social" && tier.seats ? { seats: tier.seats } : {}), ...(data.kind === "social" && tier.table_seats ? { table_seats: tier.table_seats } : {}) })),
     is_published: data.isPublished,
     // Only a race can be someone else's; only a gathering brings guests.
     hosting: data.kind === "race" ? data.hosting : "own",

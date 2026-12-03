@@ -10,6 +10,10 @@ export interface EventTier {
   until?: string | null;
   /** The distance (by name) this price is for; null when it applies to every distance. */
   distance?: string | null;
+  /** A gathering: how many places this tier has; null when it is not limited. */
+  seats?: number | null;
+  /** A gathering: the size of one table, when a party may take a whole table at once. */
+  table_seats?: number | null;
 }
 
 /** A distance or category of a race, with its own number of places when it has one. */
@@ -19,6 +23,10 @@ export interface EventDistance {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function wholeNumber(value: unknown, min: number): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value >= min ? value : null;
+}
 
 export function parseTiers(value: unknown): EventTier[] {
   if (!Array.isArray(value)) return [];
@@ -32,6 +40,8 @@ export function parseTiers(value: unknown): EventTier[] {
             amount_cents: entry.amount_cents,
             until: typeof entry.until === "string" && DAY.test(entry.until) ? entry.until : null,
             distance: typeof entry.distance === "string" && entry.distance.trim() !== "" ? entry.distance : null,
+            seats: wholeNumber(entry.seats, 1),
+            table_seats: wholeNumber(entry.table_seats, 2),
           },
         ]
       : [],
@@ -42,6 +52,42 @@ export function parseTiers(value: unknown): EventTier[] {
 export function activeTiers(tiers: EventTier[], now = new Date()): EventTier[] {
   const today = now.toISOString().slice(0, 10);
   return tiers.filter((tier) => !tier.until || tier.until >= today);
+}
+
+/** Places taken per tier label: every registration that is not cancelled, guests included. */
+export type TierTaken = Record<string, number>;
+
+/** Places still free in a tier; null when the tier has no limit. Never below zero. */
+export function tierSeatsLeft(tier: Pick<EventTier, "label" | "seats">, taken: TierTaken): number | null {
+  if (typeof tier.seats !== "number") return null;
+  return Math.max(0, tier.seats - (taken[tier.label] ?? 0));
+}
+
+/**
+ * Whether a whole table can still be taken in this tier. Seats sold one by
+ * one fill a table before the next is started (staff seat the room), so a
+ * table is free while at least a table's worth of places is left.
+ */
+export function wholeTableFree(tier: Pick<EventTier, "label" | "seats" | "table_seats">, taken: TierTaken): boolean {
+  if (typeof tier.table_seats !== "number") return false;
+  const left = tierSeatsLeft(tier, taken);
+  return left === null || left >= tier.table_seats;
+}
+
+/** How many places a party asks for in each tier, from the tier label of each person in it. */
+export function placesByTier(labels: (string | null | undefined)[]): TierTaken {
+  const wanted: TierTaken = {};
+  for (const label of labels) if (label) wanted[label] = (wanted[label] ?? 0) + 1;
+  return wanted;
+}
+
+/** The first tier (by label) the party does not fit in, or null when every limited tier has room. */
+export function tierWithoutRoom(tiers: EventTier[], wanted: TierTaken, taken: TierTaken): string | null {
+  for (const tier of tiers) {
+    const left = tierSeatsLeft(tier, taken);
+    if (left !== null && (wanted[tier.label] ?? 0) > left) return tier.label;
+  }
+  return null;
 }
 
 export type EventHosting = "own" | "external";

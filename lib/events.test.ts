@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_CONTRIBUTION_CENTS, activeTiers, distanceNames, isContribution, parseDistances, parseTiers, tiersFor } from "@/lib/events";
+import { MAX_CONTRIBUTION_CENTS, activeTiers, distanceNames, isContribution, parseDistances, parseTiers, placesByTier, tierSeatsLeft, tierWithoutRoom, tiersFor, wholeTableFree } from "@/lib/events";
 
 describe("price tiers", () => {
   it("keeps a valid until date and drops a malformed one", () => {
@@ -54,5 +54,47 @@ describe("isContribution", () => {
     expect(isContribution(25.5)).toBe(false);
     expect(isContribution(MAX_CONTRIBUTION_CENTS + 1)).toBe(false);
     expect(isContribution("25")).toBe(false);
+  });
+});
+
+describe("tier seats and tables", () => {
+  const tiers = parseTiers([
+    { label: "Benefactor", amount_cents: 35000, seats: 12, table_seats: 6 },
+    { label: "Patron", amount_cents: 25000, seats: 8, table_seats: 4 },
+    { label: "Guest", amount_cents: 15000, seats: 20 },
+    { label: "Open", amount_cents: 0 },
+  ]);
+  const [benefactor, patron, guest, open] = tiers;
+
+  it("reads seats and table size, and drops values that are not whole and positive", () => {
+    expect(benefactor).toMatchObject({ seats: 12, table_seats: 6 });
+    expect(guest).toMatchObject({ seats: 20, table_seats: null });
+    expect(parseTiers([{ label: "x", amount_cents: 1, seats: 0, table_seats: 1 }])[0]).toMatchObject({ seats: null, table_seats: null });
+    expect(parseTiers([{ label: "x", amount_cents: 1, seats: 2.5, table_seats: "6" }])[0]).toMatchObject({ seats: null, table_seats: null });
+  });
+
+  it("counts what is left, never below zero, and null without a limit", () => {
+    expect(tierSeatsLeft(benefactor, {})).toBe(12);
+    expect(tierSeatsLeft(benefactor, { Benefactor: 5 })).toBe(7);
+    expect(tierSeatsLeft(benefactor, { Benefactor: 14 })).toBe(0);
+    expect(tierSeatsLeft(open, { Open: 300 })).toBeNull();
+  });
+
+  it("offers a whole table while a table's worth of places is left", () => {
+    expect(wholeTableFree(benefactor, {})).toBe(true);
+    expect(wholeTableFree(benefactor, { Benefactor: 6 })).toBe(true);
+    expect(wholeTableFree(benefactor, { Benefactor: 7 })).toBe(false);
+    expect(wholeTableFree(patron, { Patron: 4 })).toBe(true);
+    expect(wholeTableFree(patron, { Patron: 5 })).toBe(false);
+    expect(wholeTableFree(guest, {})).toBe(false);
+  });
+
+  it("finds the tier a party does not fit in", () => {
+    const party = placesByTier(["Benefactor", "Benefactor", "Guest", null, undefined]);
+    expect(party).toEqual({ Benefactor: 2, Guest: 1 });
+    expect(tierWithoutRoom(tiers, party, {})).toBeNull();
+    expect(tierWithoutRoom(tiers, party, { Benefactor: 11 })).toBe("Benefactor");
+    expect(tierWithoutRoom(tiers, party, { Guest: 20 })).toBe("Guest");
+    expect(tierWithoutRoom(tiers, placesByTier(["Open", "Open"]), { Open: 999 })).toBeNull();
   });
 });
