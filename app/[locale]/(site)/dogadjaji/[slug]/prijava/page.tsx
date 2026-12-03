@@ -5,7 +5,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { SignInForm } from "@/components/admin/SignInForm";
 import { SepaPanel } from "@/components/donate/SepaPanel";
 import { RegistrationForm, type TierOption } from "@/components/events/RegistrationForm";
-import { activeTiers, parseTiers } from "@/lib/events";
+import { activeTiers, parseTiers, tierSeatsLeft, type TierTaken } from "@/lib/events";
 import { formatCents } from "@/lib/money";
 import { getOrgBankDetails } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -135,7 +135,19 @@ export default async function EventRegistrationPage({
   // or fee for a race registered with its organiser, our bibs while they last.
   const external = event.hosting === "external";
   const withOrganizer = external && (event.registration_mode ?? "organizer") === "organizer";
-  const tiers: TierOption[] = (withOrganizer ? [] : activeTiers(parseTiers(event.price_tiers))).map((tier) => ({ label: tier.label, amountCents: tier.amount_cents, until: tier.until ?? null }));
+  const offered = withOrganizer ? [] : activeTiers(parseTiers(event.price_tiers));
+  // Places taken per tier, for a gathering's table plan; the view is absent until migration 0092.
+  const { data: seatRows } = offered.some((tier) => tier.seats)
+    ? await supabase.from("v_public_event_tier_seats").select("tier_label, taken").eq("event_id", event.id)
+    : { data: null };
+  const taken: TierTaken = Object.fromEntries(((seatRows ?? []) as { tier_label: string; taken: number }[]).map((row) => [row.tier_label, Number(row.taken)]));
+  const tiers: TierOption[] = offered.map((tier) => ({
+    label: tier.label,
+    amountCents: tier.amount_cents,
+    until: tier.until ?? null,
+    seatsLeft: tierSeatsLeft(tier, taken),
+    tableSeats: tier.table_seats ?? null,
+  }));
   const bibsLeft = external && !withOrganizer && event.bib_policy === "we_buy" ? Math.max(0, (event.bib_capacity ?? 0) - (event.bibs_claimed ?? 0)) : null;
 
   return (

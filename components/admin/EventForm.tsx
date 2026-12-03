@@ -61,6 +61,9 @@ interface TierRow {
   until: string;
   /** The distance this price is for, or empty for every distance. */
   distance: string;
+  /** A gathering: places in this tier, and seats at one table; empty for no limit and no tables. */
+  seats: string;
+  tableSeats: string;
 }
 
 interface DistanceRow {
@@ -106,9 +109,16 @@ function tiersFromValue(value: unknown): TierRow[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((tier) =>
     typeof tier?.label === "string" && typeof tier?.amount_cents === "number"
-      ? [{ label: tier.label, euros: (tier.amount_cents / 100).toFixed(2).replace(/\.00$/, ""), until: typeof tier.until === "string" ? tier.until : "", distance: typeof tier.distance === "string" ? tier.distance : "" }]
+      ? [{ label: tier.label, euros: (tier.amount_cents / 100).toFixed(2).replace(/\.00$/, ""), until: typeof tier.until === "string" ? tier.until : "", distance: typeof tier.distance === "string" ? tier.distance : "", seats: typeof tier.seats === "number" ? String(tier.seats) : "", tableSeats: typeof tier.table_seats === "number" ? String(tier.table_seats) : "" }]
       : [],
   );
+}
+
+/** A whole number of at least `min` from a text field: null when empty, undefined when it is not one. */
+function wholeOrNull(text: string, min: number): number | null | undefined {
+  const value = text.trim();
+  if (value === "") return null;
+  return /^\d+$/.test(value) && Number(value) >= min ? Number(value) : undefined;
 }
 
 const inputClass =
@@ -203,18 +213,31 @@ export function EventForm({
     .filter((tier) => tier.label.trim() !== "" || tier.euros.trim() !== "")
     .map((tier) => {
       const cents = eurosToCents(tier.euros);
-      return tier.label.trim() && cents !== null
-        ? { label: tier.label.trim(), amount_cents: cents, ...(tier.until ? { until: tier.until } : {}), ...(tier.distance ? { distance: tier.distance } : {}) }
+      // Seats and tables are a gathering's: whole numbers, and a table no bigger than its tier.
+      const seats = wholeOrNull(tier.seats, 1);
+      const tableSeats = wholeOrNull(tier.tableSeats, 2);
+      const seatsOk = kind !== "social" || (seats !== undefined && tableSeats !== undefined && (!seats || !tableSeats || tableSeats <= seats));
+      return tier.label.trim() && cents !== null && seatsOk
+        ? {
+            label: tier.label.trim(),
+            amount_cents: cents,
+            ...(tier.until ? { until: tier.until } : {}),
+            ...(tier.distance ? { distance: tier.distance } : {}),
+            ...(kind === "social" && seats ? { seats } : {}),
+            ...(kind === "social" && tableSeats ? { table_seats: tableSeats } : {}),
+          }
         : null;
     });
   const tiersValid = parsedTiers.every((tier) => tier !== null);
-  const cleanTiers = parsedTiers.filter((tier): tier is { label: string; amount_cents: number; until?: string; distance?: string } => tier !== null);
+  const cleanTiers = parsedTiers.filter((tier): tier is { label: string; amount_cents: number; until?: string; distance?: string; seats?: number; table_seats?: number } => tier !== null);
   const distanceList: EventDistance[] = kind === "race"
     ? distances.filter((d) => d.name.trim()).map((d) => ({ name: d.name.trim(), capacity: /^\d+$/.test(d.capacity.trim()) ? Number(d.capacity.trim()) : null }))
     : [];
   const distanceNamesNow = distanceList.map((d) => d.name);
   const withDistances = kind === "race" && distanceNamesNow.length > 0;
-  const tierCols = withDistances ? "sm:grid-cols-[minmax(0,1fr)_10rem_7rem_13rem_2.5rem]" : "sm:grid-cols-[minmax(0,1fr)_7rem_13rem_2.5rem]";
+  const tierCols = kind === "social"
+    ? "sm:grid-cols-[minmax(0,1fr)_7rem_5.5rem_5.5rem_13rem_2.5rem]"
+    : withDistances ? "sm:grid-cols-[minmax(0,1fr)_10rem_7rem_13rem_2.5rem]" : "sm:grid-cols-[minmax(0,1fr)_7rem_13rem_2.5rem]";
 
   const previewEvent = {
     slug: slug || slugify(name) || "dogadjaj",
@@ -602,12 +625,15 @@ export function EventForm({
         <div className="sm:col-span-2">
           <p className={labelClass}>{kind === "social" ? t("evTiersTickets") : t("evTiers")}</p>
           <p className="text-[13px] text-black/55">{t("evTiersHint")}</p>
+          {kind === "social" ? <p className="text-[13px] text-black/55">{t("evTierSeatsHint")}</p> : null}
           <div className="mt-2 space-y-2">
             {tiers.length > 0 ? (
               <div className={`hidden gap-2 text-[13px] font-semibold text-black/60 sm:grid ${tierCols}`}>
                 <span>{t("evTierLabel")}</span>
                 {withDistances ? <span>{t("evTierDistance")}</span> : null}
                 <span>{t("evTierPrice")}</span>
+                {kind === "social" ? <span>{t("evTierSeats")}</span> : null}
+                {kind === "social" ? <span>{t("evTierTable")}</span> : null}
                 <span>{t("evTierUntil")}</span>
                 <span />
               </div>
@@ -636,13 +662,13 @@ export function EventForm({
                     value={distanceNamesNow.includes(tier.distance) ? tier.distance : ""}
                     onChange={(e) => setTiers((rows) => rows.map((r, i) => (i === index ? { ...r, distance: e.target.value } : r)))}
                     aria-label={t("evTierDistance")}
-                    className={`${inputClass} mt-0 min-w-0`}
+                    className={`${inputClass} col-span-2 mt-0 min-w-0 sm:col-span-1`}
                   >
                     <option value="">{t("evTierAllDistances")}</option>
                     {distanceNamesNow.map((name) => <option key={name} value={name}>{name}</option>)}
                   </select>
                 ) : null}
-                <span className="flex items-center gap-1">
+                <span className="col-span-2 flex items-center gap-1 sm:col-span-1">
                   <span aria-hidden className="text-black/50">€</span>
                   <input
                     type="text"
@@ -654,18 +680,42 @@ export function EventForm({
                     className={`${inputClass} mt-0 min-w-0 font-mono`}
                   />
                 </span>
-                <DateTimeField
-                  id={`${formId}-tier-${index}`}
-                  mode="date"
-                  hideLabel
-                  label={t("evTierUntil")}
-                  value={tier.until}
-                  onChange={(next) => setTiers((rows) => rows.map((r, i) => (i === index ? { ...r, until: next } : r)))}
-                />
+                {kind === "social" ? (
+                  <div className="col-span-2 grid grid-cols-2 gap-2 sm:contents">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={tier.seats}
+                      onChange={(e) => setTiers((rows) => rows.map((r, i) => (i === index ? { ...r, seats: e.target.value } : r)))}
+                      placeholder={t("evTierSeats")}
+                      aria-label={t("evTierSeats")}
+                      className={`${inputClass} mt-0 min-w-0 font-mono`}
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={tier.tableSeats}
+                      onChange={(e) => setTiers((rows) => rows.map((r, i) => (i === index ? { ...r, tableSeats: e.target.value } : r)))}
+                      placeholder={t("evTierTable")}
+                      aria-label={t("evTierTable")}
+                      className={`${inputClass} mt-0 min-w-0 font-mono`}
+                    />
+                  </div>
+                ) : null}
+                <div className="col-span-2 min-w-0 sm:col-span-1">
+                  <DateTimeField
+                    id={`${formId}-tier-${index}`}
+                    mode="date"
+                    hideLabel
+                    label={t("evTierUntil")}
+                    value={tier.until}
+                    onChange={(next) => setTiers((rows) => rows.map((r, i) => (i === index ? { ...r, until: next } : r)))}
+                  />
+                </div>
               </div>
             ))}
           </div>
-          <button type="button" onClick={() => setTiers((rows) => [...rows, { label: "", euros: "", until: "", distance: "" }])} className="mt-2 rounded-lg bg-paper px-3.5 py-2 text-[14px] font-semibold hover:bg-mist-2">
+          <button type="button" onClick={() => setTiers((rows) => [...rows, { label: "", euros: "", until: "", distance: "", seats: "", tableSeats: "" }])} className="mt-2 rounded-lg bg-paper px-3.5 py-2 text-[14px] font-semibold hover:bg-mist-2">
             {t("evAddTier")}
           </button>
         </div>

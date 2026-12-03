@@ -172,7 +172,7 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
                           <ul className="mt-1.5 space-y-0.5 text-[14px] text-black/70">
                             {guestsOf(registration.id).map((guest) => (
                               <li key={guest.id}>
-                                + {guest.participant_name}
+                                + {guest.participant_name ?? t("seatUnnamed")}
                                 {guest.tier_label ? <span className="text-black/50"> · {guest.tier_label}</span> : null}
                               </li>
                             ))}

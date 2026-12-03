@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { buildRegistrationEmail } from "@/lib/email/registration";
-import { MAX_CONTRIBUTION_CENTS, activeTiers, parseDistances, parseTiers, tiersFor } from "@/lib/events";
+import { MAX_CONTRIBUTION_CENTS, activeTiers, parseDistances, parseTiers, placesByTier, tierWithoutRoom, tiersFor, type TierTaken } from "@/lib/events";
 import { sendEmail } from "@/lib/email/send";
 import { generatePaymentReference } from "@/lib/references";
 import { createServiceClient } from "@/lib/supabase/admin";
@@ -29,12 +29,14 @@ const registerSchema = z.object({
   /** External race we buy bibs for: this runner wants one of ours. */
   needsBib: z.boolean().default(false),
   /** A gathering: the people this member brings, by name. */
-  guests: z.array(z.object({ name: z.string().trim().min(2).max(120), tierLabel: z.string().trim().max(100) })).max(20).default([]),
+  guests: z.array(z.object({ name: z.string().trim().min(2).max(120), tierLabel: z.string().trim().max(100) })).max(49).default([]),
+  /** A gathering: the party takes a whole table of the chosen tier; the guests are the names known so far. */
+  wholeTable: z.boolean().default(false),
 });
 
 export interface RegisterResult {
   ok: boolean;
-  error?: "invalid" | "closed" | "full" | "bibsGone" | "server";
+  error?: "invalid" | "closed" | "full" | "tierFull" | "bibsGone" | "server";
 }
 
 /**
@@ -46,6 +48,11 @@ export interface RegisterResult {
  * and the pledge is owed to the fund the event names (the cause, unless
  * the Board says otherwise). A zero pledge confirms on the spot; the place
  * is theirs either way. Idempotent per (event, account, participant email).
+ *
+ * A gathering's tier may have a number of places (a table plan) and a table
+ * size. Every person is one row, so a whole table is the payer plus a row
+ * for each other seat, named or not yet; a tier never takes more people
+ * than it has places.
  */
 export async function registerForEvent(input: unknown): Promise<RegisterResult> {
   const parsed = registerSchema.safeParse(input);
@@ -72,8 +79,11 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
     // organises is theirs to waive, and a gathering has none.
     const needsWaiver = event.kind !== "social" && event.hosting !== "external";
     if (needsWaiver && !data.waiverAccepted) return { ok: false, error: "invalid" };
-    const guests = event.kind === "social" ? data.guests.slice(0, event.max_guests ?? 0) : [];
-    if (event.kind === "social" && data.guests.length > (event.max_guests ?? 0)) return { ok: false, error: "invalid" };
+    // A whole table brings its own number of guests; otherwise the event says how many may come along.
+    const wholeTable = event.kind === "social" && data.wholeTable;
+    if (data.wholeTable && !wholeTable) return { ok: false, error: "invalid" };
+    if (event.kind === "social" && !wholeTable && data.guests.length > (event.max_guests ?? 0)) return { ok: false, error: "invalid" };
+    const namedGuests = event.kind === "social" ? data.guests : [];
     // A race registered with its organiser: here people only say they run
     // for Santamore, so nothing is owed and no bib of ours is claimed.
     const withOrganizer = event.hosting === "external" && (event.registration_mode ?? "organizer") === "organizer";
@@ -108,6 +118,13 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
         ? null
         : tiers.find((candidate) => candidate.label === data.tierLabel);
     if (tiers.length > 0 && !tier) return { ok: false, error: "invalid" };
+    // A table is one tier: the payer's. Its other seats are rows too, with a name when we have one.
+    const tableSeats = wholeTable ? (tier?.table_seats ?? null) : null;
+    if (wholeTable && (tableSeats === null || namedGuests.length > tableSeats - 1)) return { ok: false, error: "invalid" };
+    const guests: { name: string | null; tierLabel: string }[] =
+      tableSeats === null
+        ? namedGuests
+        : Array.from({ length: tableSeats - 1 }, (_, index) => ({ name: namedGuests[index]?.name ?? null, tierLabel: tier?.label ?? "" }));
     const guestTiers = guests.map((guest) => (tiers.length === 0 ? null : tiers.find((candidate) => candidate.label === guest.tierLabel)));
     if (tiers.length > 0 && guestTiers.some((candidate) => !candidate)) return { ok: false, error: "invalid" };
     const dueCents = tiers.length === 0 ? 0 : data.contributionCents;
@@ -144,6 +161,23 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
         .eq("distance", chosen.name)
         .neq("status", "cancelled");
       if ((count ?? 0) >= chosen.capacity) return { ok: false, error: "full" };
+    }
+
+    // A tier with a number of places takes no more people than that (best
+    // effort, like the capacity gate below).
+    const wanted = placesByTier([tier?.label, ...guestTiers.map((candidate) => candidate?.label)]);
+    const limited = tiers.filter((candidate) => typeof candidate.seats === "number" && wanted[candidate.label]);
+    if (limited.length > 0) {
+      const { data: takenRows, error: takenError } = await service
+        .from("registrations")
+        .select("tier_label")
+        .eq("event_id", event.id)
+        .in("tier_label", limited.map((candidate) => candidate.label))
+        .neq("status", "cancelled")
+        .limit(10000);
+      if (takenError) return { ok: false, error: "server" };
+      const taken: TierTaken = placesByTier((takenRows ?? []).map((row) => row.tier_label as string | null));
+      if (tierWithoutRoom(limited, wanted, taken)) return { ok: false, error: "tierFull" };
     }
 
     // Capacity gate (best effort — the tiny race window can only ever
@@ -234,7 +268,7 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
             email: data.participantEmail,
             eventName: event.name,
             distance: data.distance,
-            tierLabel: tier?.label ?? null,
+            tierLabel: tier ? (tableSeats ? `${tier.label} × ${tableSeats}` : tier.label) : null,
             reference,
             amountDueCents: dueCents,
           }),

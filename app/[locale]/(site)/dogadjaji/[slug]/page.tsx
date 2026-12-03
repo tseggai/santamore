@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import type { LeaderboardEntry } from "@/components/Leaderboard";
 import { EventPageView, type EventProgress, type EventView } from "@/components/events/EventPageView";
-import { parseDistances, parseTiers } from "@/lib/events";
+import { parseDistances, parseTiers, type TierTaken } from "@/lib/events";
 import { toGalleryImages, type PublicGalleryRow } from "@/lib/gallery";
 import {
   formatMetricValue,
@@ -77,14 +77,18 @@ export default async function EventPage({
   const {
     data: { user },
   } = await extras.auth.getUser();
-  const [{ data: perkRows }, { data: sponsorRows }, { data: galleryRows }, { data: stravaRow }, { data: progressRow }] = await Promise.all([
+  // Only a tier with a number of places needs its count; the view is absent until migration 0092, and then nothing is shown.
+  const tiers = parseTiers(event.price_tiers);
+  const [{ data: perkRows }, { data: sponsorRows }, { data: galleryRows }, { data: stravaRow }, { data: progressRow }, { data: seatRows }] = await Promise.all([
     extras.from("v_public_perk_challenges").select("*").eq("event_slug", slug),
     extras.from("v_public_sponsors").select("id, name, website").eq("event_slug", slug),
     extras.from("v_public_gallery").select("id, storage_path, caption, credit, event_slug, event_name, event_starts_at").eq("event_slug", slug).order("sort_order", { ascending: true }).limit(120),
     user ? extras.from("strava_connections").select("user_id").eq("user_id", user.id).maybeSingle() : Promise.resolve({ data: null }),
     // the live figures the share card carries (sums over the money views)
     extras.from("v_public_event_progress").select("raised_cents, goal_cents, donor_count, today_cents, event_day_cents").eq("event_slug", slug).maybeSingle(),
+    tiers.some((tier) => tier.seats) ? extras.from("v_public_event_tier_seats").select("tier_label, taken").eq("event_id", event.id) : Promise.resolve({ data: null }),
   ]);
+  const tierTaken: TierTaken = Object.fromEntries(((seatRows ?? []) as { tier_label: string; taken: number }[]).map((row) => [row.tier_label, Number(row.taken)]));
   const progress: EventProgress | null = progressRow
     ? {
         raisedCents: Number(progressRow.raised_cents ?? 0),
@@ -148,7 +152,8 @@ export default async function EventPage({
     registration_opens_at: event.registration_opens_at,
     registration_closes_at: event.registration_closes_at,
     distances: parseDistances(event.distances),
-    tiers: parseTiers(event.price_tiers),
+    tiers,
+    tier_taken: tierTaken,
     description: event.description,
     perks: (perkRows ?? []) as EventView["perks"],
     sponsors: (sponsorRows ?? []) as EventView["sponsors"],

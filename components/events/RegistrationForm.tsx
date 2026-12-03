@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { registerForEvent } from "@/app/[locale]/(site)/dogadjaji/actions";
-import { MAX_CONTRIBUTION_CENTS } from "@/lib/events";
+import { MAX_CONTRIBUTION_CENTS, placesByTier } from "@/lib/events";
 import { centsToEuros, formatCents, parseEurosToCents, type Cents } from "@/lib/money";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
@@ -20,6 +20,10 @@ export interface TierOption {
   until?: string | null;
   /** The distance this price is for; null for every distance. */
   distance?: string | null;
+  /** A gathering: places still free in this tier; null when it has no limit. */
+  seatsLeft?: number | null;
+  /** A gathering: the size of one table, when a party may take a whole one. */
+  tableSeats?: number | null;
 }
 
 interface GuestRow {
@@ -35,6 +39,11 @@ interface GuestRow {
  * Entry is by voluntary contribution. A tier is the amount we suggest; the
  * field below it holds what the participant gives, pre-filled with the
  * suggestion and free to change, zero included. Zero is never an error.
+ *
+ * A gathering's tier may have a number of places and a table size. Then the
+ * tier shows what is left, a full tier cannot be chosen, and a party may
+ * take a whole table at once: one amount for the table, the names of the
+ * others now or later.
  */
 export function RegistrationForm({
   eventSlug,
@@ -77,7 +86,7 @@ export function RegistrationForm({
   const [shirtSize, setShirtSize] = useState<(typeof SIZES)[number]>("M");
   // The prices on offer for the chosen distance (a price without a distance is for all).
   const tiersHere = tiers.filter((tier) => !tier.distance || tier.distance === (distance || null));
-  const [tierLabel, setTierLabel] = useState(tiersHere[0]?.label ?? "");
+  const [tierLabel, setTierLabel] = useState((tiersHere.find((tier) => tier.seatsLeft !== 0) ?? tiersHere[0])?.label ?? "");
   const chooseDistance = (next: string) => {
     setDistance(next);
     const offered = tiers.filter((tier) => !tier.distance || tier.distance === next);
@@ -86,10 +95,23 @@ export function RegistrationForm({
   const [accepted, setAccepted] = useState(false);
   const [needsBib, setNeedsBib] = useState(false);
   const [guests, setGuests] = useState<GuestRow[]>([]);
-  const [state, setState] = useState<"idle" | "busy" | "error" | "closed" | "full" | "bibsGone">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "error" | "closed" | "full" | "tierFull" | "bibsGone">("idle");
   const tierPrice = (label: string) => tiers.find((tier) => tier.label === label)?.amountCents ?? 0;
+  // A gathering's table plan: the chosen tier may be taken a seat at a time or as a whole table.
+  const chosenTier = tiers.find((tier) => tier.label === tierLabel);
+  const tableSeats = kind === "social" ? (chosenTier?.tableSeats ?? null) : null;
+  const tableFree = tableSeats !== null && (chosenTier?.seatsLeft == null || chosenTier.seatsLeft >= tableSeats);
+  const [wantsTable, setWantsTable] = useState(false);
+  const asTable = wantsTable && tableFree && tableSeats !== null;
+  const [tableNames, setTableNames] = useState<string[]>([]);
+  const tableGuests = asTable ? Array.from({ length: tableSeats - 1 }, (_, index) => tableNames[index] ?? "") : [];
   // The suggestion for the whole party; the one amount field covers them all.
-  const suggestedCents = tierPrice(tierLabel) + guests.reduce((sum, guest) => sum + tierPrice(guest.tierLabel), 0);
+  const suggestedCents = asTable
+    ? tierPrice(tierLabel) * tableSeats
+    : tierPrice(tierLabel) + guests.reduce((sum, guest) => sum + tierPrice(guest.tierLabel), 0);
+  // A tier with a number of places takes no more people than it has left.
+  const wanted = asTable ? { [tierLabel]: tableSeats } : placesByTier([tierLabel, ...guests.map((guest) => guest.tierLabel)]);
+  const noRoom = kind === "social" ? tiers.find((tier) => tier.seatsLeft != null && (wanted[tier.label] ?? 0) > tier.seatsLeft) : undefined;
   // null = "follow the suggestion"; a string once the participant has typed their own amount.
   const [amountText, setAmountText] = useState<string | null>(null);
   const amountShown = amountText ?? centsToEuros(suggestedCents).replace(/\.00$/, "");
@@ -97,11 +119,13 @@ export function RegistrationForm({
   const amountValid = contributionCents !== null && contributionCents <= MAX_CONTRIBUTION_CENTS;
   const money = (cents: number) => formatCents(cents, locale, { trimWholeCents: true });
   const tierText = (tier: TierOption) =>
-    `${tier.label} — ${money(tier.amountCents)}${tier.until ? ` (${t("tierUntil", { date: tier.until })})` : ""}`;
+    `${tier.label} — ${money(tier.amountCents)}${tier.until ? ` (${t("tierUntil", { date: tier.until })})` : ""}${
+      tier.seatsLeft == null ? "" : ` · ${tier.seatsLeft === 0 ? t("tierFull") : t("seatsLeft", { count: tier.seatsLeft })}`
+    }`;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!accepted || !amountValid) return;
+    if (!accepted || !amountValid || noRoom) return;
     setState("busy");
     const result = await registerForEvent({
       eventSlug,
@@ -115,7 +139,13 @@ export function RegistrationForm({
       participantPhone: phone,
       locale,
       needsBib: needsBib && bibsLeft !== null && bibsLeft > 0,
-      guests: kind === "social" ? guests.filter((guest) => guest.name.trim()) : [],
+      guests:
+        kind !== "social"
+          ? []
+          : asTable
+            ? tableGuests.filter((guestName) => guestName.trim().length >= 2).map((guestName) => ({ name: guestName, tierLabel }))
+            : guests.filter((guest) => guest.name.trim()),
+      wholeTable: asTable,
     }).catch(() => ({ ok: false as const, error: "server" as const }));
     if (result.ok) {
       if (onDone) {
@@ -126,7 +156,7 @@ export function RegistrationForm({
       router.push(`/${locale}/dogadjaji/${eventSlug}/prijava`);
       router.refresh();
     } else {
-      setState("error" in result && (result.error === "closed" || result.error === "full" || result.error === "bibsGone") ? result.error : "error");
+      setState("error" in result && (result.error === "closed" || result.error === "full" || result.error === "tierFull" || result.error === "bibsGone") ? result.error : "error");
     }
   };
 
@@ -167,12 +197,56 @@ export function RegistrationForm({
           <label htmlFor="regTier" className={labelClass}>{t("tierLabel")}</label>
           <select id="regTier" value={tierLabel} onChange={(event) => setTierLabel(event.target.value)} className={fieldClass}>
             {tiersHere.map((tier) => (
-              <option key={tier.label} value={tier.label}>
+              <option key={tier.label} value={tier.label} disabled={tier.seatsLeft === 0}>
                 {tierText(tier)}
               </option>
             ))}
           </select>
         </div>
+      ) : null}
+
+      {tableSeats !== null ? (
+        <fieldset>
+          <legend className={labelClass}>{t("seatChoice")}</legend>
+          <div className="mt-1 grid gap-2 sm:grid-cols-2">
+            <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-4 py-3 text-[15px] ${!asTable ? "bg-mist-2 font-semibold" : "bg-mist"}`}>
+              <input type="radio" name="regSeatMode" checked={!asTable} onChange={() => setWantsTable(false)} className="h-4 w-4 accent-sea" />
+              {t("seatOne")}
+            </label>
+            <label className={`flex items-center gap-2.5 rounded-lg px-4 py-3 text-[15px] ${asTable ? "bg-mist-2 font-semibold" : "bg-mist"} ${tableFree ? "cursor-pointer" : "text-black/50"}`}>
+              <input type="radio" name="regSeatMode" checked={asTable} disabled={!tableFree} onChange={() => setWantsTable(true)} className="h-4 w-4 accent-sea" />
+              {tableFree ? t("seatTable", { count: tableSeats }) : t("seatTableGone")}
+            </label>
+          </div>
+        </fieldset>
+      ) : null}
+
+      {asTable ? (
+        <fieldset className="rounded-lg bg-mist px-4 py-3">
+          <legend className="px-1 text-[14px] font-semibold">{t("tableNamesHeading")}</legend>
+          <p className="text-[14px] text-black/60">{t("tableNamesHint", { count: tableSeats - 1 })}</p>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+            {tableGuests.map((guestName, index) => (
+              <li key={index}>
+                <input
+                  type="text"
+                  minLength={2}
+                  maxLength={120}
+                  value={guestName}
+                  onChange={(event) => setTableNames(tableGuests.map((current, i) => (i === index ? event.target.value : current)))}
+                  placeholder={t("tableGuest", { number: index + 1 })}
+                  aria-label={t("tableGuest", { number: index + 1 })}
+                  className={`${fieldClass} mt-0`}
+                />
+              </li>
+            ))}
+          </ul>
+          {tiers.length > 0 ? (
+            <p className="mt-3 text-[14.5px] font-semibold">
+              {t("tableTotal", { count: tableSeats })}: <span className="font-mono tabular-nums">{money(suggestedCents)}</span>
+            </p>
+          ) : null}
+        </fieldset>
       ) : null}
 
       {hosting === "external" && bibsLeft !== null ? (
@@ -189,7 +263,7 @@ export function RegistrationForm({
         )
       ) : null}
 
-      {kind === "social" && maxGuests > 0 ? (
+      {kind === "social" && maxGuests > 0 && !asTable ? (
         <fieldset className="rounded-lg bg-mist px-4 py-3">
           <legend className="px-1 text-[14px] font-semibold">{t("guestsHeading")}</legend>
           <p className="text-[13.5px] text-black/60">{t("guestsHint", { count: maxGuests })}</p>
@@ -214,7 +288,7 @@ export function RegistrationForm({
                     className={`${fieldClass} mt-0 w-auto`}
                   >
                     {tiers.map((tier) => (
-                      <option key={tier.label} value={tier.label}>{tierText(tier)}</option>
+                      <option key={tier.label} value={tier.label} disabled={tier.seatsLeft === 0}>{tierText(tier)}</option>
                     ))}
                   </select>
                 ) : null}
@@ -233,7 +307,7 @@ export function RegistrationForm({
           {guests.length < maxGuests ? (
             <button
               type="button"
-              onClick={() => setGuests((rows) => [...rows, { name: "", tierLabel: tiers[0]?.label ?? "" }])}
+              onClick={() => setGuests((rows) => [...rows, { name: "", tierLabel: tierLabel || (tiers[0]?.label ?? "") }])}
               className="mt-2 rounded-lg bg-paper px-3.5 py-2 text-[14px] font-semibold hover:bg-mist-2"
             >
               + {t("addGuest")}
@@ -302,12 +376,14 @@ export function RegistrationForm({
         {needsWaiver ? t("waiverAccept") : t("termsAccept")}
       </label>
 
+      {noRoom ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("tierNoRoom", { tier: noRoom.label, count: noRoom.seatsLeft ?? 0 })}</p> : null}
+      {state === "tierFull" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("tierFullError")}</p> : null}
       {state === "error" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("error")}</p> : null}
       {state === "closed" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationClosed")}</p> : null}
       {state === "full" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationFull")}</p> : null}
       {state === "bibsGone" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("bibsGone")}</p> : null}
 
-      <button type="submit" disabled={state === "busy" || !accepted || !amountValid} className="w-full rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
+      <button type="submit" disabled={state === "busy" || !accepted || !amountValid || Boolean(noRoom)} className="w-full rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
         {t("submit")}
       </button>
     </form>
