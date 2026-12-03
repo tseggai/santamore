@@ -4,13 +4,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { PHOTO_BUCKET, SLOGAN_KEYS, SLOGAN_MAX, generatePhotoCode } from "@/lib/photo-booth";
+import { revalidatePublic } from "@/lib/public-data";
 import { isStaffRole } from "@/lib/roles";
+import { clearUnopened, photoOpened, removePhotoById } from "@/lib/server/photo-booth";
 import { createClient } from "@/lib/supabase/server";
 
 export interface BoothResult {
   ok: boolean;
   error?: "invalid" | "forbidden" | "server";
   code?: string;
+  /** The photograph's id, for the booth to ask about it afterwards. */
+  id?: string;
 }
 
 async function staffUser() {
@@ -53,15 +57,16 @@ const photoSchema = z.object({
   eventId: z.string().uuid(),
   /** Where the console put the picture: <event id>/<uuid>.jpg in the private bucket. */
   path: z.string().regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/),
-  /** The person agreed to the photograph; for a child, the parent did. */
-  consent: z.literal(true),
+  /** A child's photograph stays out of the public gallery. */
   isMinor: z.boolean().default(false),
 });
 
 /**
  * Records a photograph the console has just uploaded and hands back its
- * code. The picture must sit under the event it is recorded for, and a row
- * without consent cannot be written.
+ * code. The picture must sit under the event it is recorded for. Nobody
+ * ticks an agreement: the person scans the code, holds the photograph and
+ * may delete it, and a photograph nobody opens is removed (owner decision
+ * 2026-12-04). Taking the next one clears this volunteer's unopened ones.
  */
 export async function recordEventPhoto(input: unknown): Promise<BoothResult> {
   const parsed = photoSchema.safeParse(input);
@@ -73,13 +78,17 @@ export async function recordEventPhoto(input: unknown): Promise<BoothResult> {
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const code = generatePhotoCode();
-    const { error } = await auth.supabase
+    const { data: row, error } = await auth.supabase
       .from("event_photos")
-      .insert({ event_id: eventId, code, storage_path: path, consent: true, is_minor: isMinor, taken_by: auth.user.id });
-    if (!error) {
+      .insert({ event_id: eventId, code, storage_path: path, consent: true, is_minor: isMinor, taken_by: auth.user.id })
+      .select("id")
+      .single();
+    if (!error && row) {
+      await clearUnopened(eventId, { takenBy: auth.user.id, olderThanMinutes: 0, except: row.id }).catch(() => 0);
       revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
-      return { ok: true, code };
+      return { ok: true, code, id: row.id };
     }
+    if (!error) return { ok: false, error: "server" };
     // 23505: the code is taken, draw another. Anything else will not get better by trying again.
     if (error.code !== "23505") {
       console.error("[photo] record failed:", error.code);
@@ -90,17 +99,41 @@ export async function recordEventPhoto(input: unknown): Promise<BoothResult> {
   return { ok: false, error: "server" };
 }
 
-/** Staff remove a photograph: the picture and its row, so the code stops working. */
+/** Whether the person has opened their page: the booth shows it, so the volunteer knows the scan worked. */
+export async function photoWasOpened(input: unknown): Promise<{ opened: boolean; gone: boolean }> {
+  const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) return { opened: false, gone: true };
+  const auth = await staffUser();
+  if (!auth) return { opened: false, gone: true };
+  const opened = await photoOpened(parsed.data.id).catch(() => true);
+  return { opened: opened === true, gone: opened === null };
+}
+
+/**
+ * The volunteer moves on. A photograph nobody opened is removed: it was
+ * taken by mistake, or the person did not want it.
+ */
+export async function leavePhoto(input: unknown): Promise<{ removed: boolean }> {
+  const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) return { removed: false };
+  const auth = await staffUser();
+  if (!auth) return { removed: false };
+  const opened = await photoOpened(parsed.data.id).catch(() => true);
+  if (opened !== false) return { removed: false };
+  const removed = await removePhotoById(parsed.data.id).catch(() => false);
+  if (removed) revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
+  return { removed };
+}
+
+/** Staff remove a photograph: the picture, its row and its gallery copy, so the code stops working. */
 export async function deleteEventPhoto(input: unknown): Promise<BoothResult> {
   const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
   if (!parsed.success) return { ok: false, error: "invalid" };
   const auth = await staffUser();
   if (!auth) return { ok: false, error: "forbidden" };
-  const { data: photo } = await auth.supabase.from("event_photos").select("id, storage_path").eq("id", parsed.data.id).maybeSingle();
-  if (!photo) return { ok: true };
-  await auth.supabase.storage.from(PHOTO_BUCKET).remove([photo.storage_path]);
-  const { error } = await auth.supabase.from("event_photos").delete().eq("id", photo.id);
-  if (error) return { ok: false, error: error.code === "42501" ? "forbidden" : "server" };
+  const removed = await removePhotoById(parsed.data.id).catch(() => false);
+  if (!removed) return { ok: false, error: "server" };
+  revalidatePublic();
   revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
   return { ok: true };
 }

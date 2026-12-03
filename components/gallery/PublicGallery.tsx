@@ -9,7 +9,7 @@ export function PublicGallery({ images, heading }: { images: GalleryImage[]; hea
   const t = useTranslations("gallery");
   if (images.length === 0) return null;
   return (
-    <div className="mt-8">
+    <div id="photos" className="mt-8 scroll-mt-24">
       <p className="type-eyebrow text-sea/80">{heading}</p>
       <div className="mt-3">
         <GalleryGrid

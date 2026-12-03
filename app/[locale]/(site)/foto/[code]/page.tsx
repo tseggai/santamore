@@ -4,9 +4,7 @@ import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { PhotoFrameStudio } from "@/components/photo/PhotoFrameStudio";
-import { isPledgeMode } from "@/lib/org";
-import { findPhoto } from "@/lib/server/photo-booth";
-import { Link } from "@/i18n/navigation";
+import { findPhoto, markOpened } from "@/lib/server/photo-booth";
 import { htmlLang, routing, type Locale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
@@ -19,17 +17,19 @@ export const metadata: Metadata = {
 
 /**
  * The page a booth code opens: the photograph in a Santamore frame, to
- * share or download, and the way to remove it. Reachable only with the
- * code the volunteer showed.
+ * share or save, and in plain sight the way to delete it. Reachable only
+ * with the code the volunteer showed.
  */
 export default async function PhotoPage({ params }: { params: Promise<{ locale: string; code: string }> }) {
   const { locale, code } = await params;
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
-  const [t, tDonate] = await Promise.all([getTranslations("photo"), getTranslations("donate")]);
+  const t = await getTranslations("photo");
 
   const record = await findPhoto(code).catch(() => null);
   if (!record) notFound();
+  // Opening this page is the scan: the photograph is kept from now on, and joins the event's gallery.
+  const { inGallery } = await markOpened(record).catch(() => ({ inGallery: false }));
 
   const slogan = record.settings.sloganKey === "custom" ? (record.settings.sloganText ?? "") : t(`slogan.${record.settings.sloganKey}`);
   const date = new Intl.DateTimeFormat(htmlLang(locale as Locale), { day: "numeric", month: "long", year: "numeric" }).format(new Date(record.event.startsAt));
@@ -46,15 +46,9 @@ export default async function PhotoPage({ params }: { params: Promise<{ locale: 
           slogan={slogan}
           eventLine={eventLine}
           eventName={record.event.name}
-          eventHref={record.event.isPublished ? `/dogadjaji/${record.event.slug}` : null}
+          eventHref={record.event.isPublished ? `/dogadjaji/${record.event.slug}#photos` : null}
+          inGallery={inGallery}
         />
-      </div>
-      <div className="mt-10 rounded-lg bg-mist p-5 sm:p-6">
-        <p className="text-[16px] font-bold">{t("giveTitle")}</p>
-        <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-black/70">{t("giveBody")}</p>
-        <Link href="/podrzi" className="mt-4 inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark">
-          {tDonate(isPledgeMode() ? "pledgeVerb" : "payVerb")}
-        </Link>
       </div>
     </div>
   );

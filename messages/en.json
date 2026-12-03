@@ -828,22 +828,19 @@
     "eventsTabRegistrations": "Registrations",
     "eventsTabPhotoBooth": "Photo booth",
     "boothTitle": "Photo booth",
-    "boothIntro": "Photograph the people who took part, then show them the code. They scan it and get their photo in a Santamore frame, to share or download.",
+    "boothIntro": "You photograph, they scan.",
     "boothEvent": "Event",
     "boothNoEvents": "There are no events yet.",
     "boothNotReady": "The photo booth needs migration 0093 applied in Supabase before it can take photos.",
     "boothSlogan": "The slogan on the frame",
-    "boothSloganHint": "One line that says what they did. It follows the page's language; your own line is shown as you write it.",
+    "boothSloganHint": "One line that says what they did.",
     "boothSloganCustom": "Our own line",
     "boothSloganCustomHint": "{count} characters left",
     "boothSloganSave": "Save the slogan",
     "boothSaved": "Saved",
     "boothSaveFailed": "Could not save. Try again.",
     "boothTakeTitle": "Next photo",
-    "boothConsent": "They agreed to be photographed for this.",
-    "boothConsentParent": "The parent or guardian agreed to this photo.",
-    "boothMinor": "This is a child (under 18).",
-    "boothConsentFirst": "Tick the agreement first.",
+    "boothMinor": "A child: keep this photo out of the public gallery",
     "boothTake": "Take a photo",
     "boothSending": "Sending…",
     "boothScanTitle": "Scan to get your photo",
@@ -857,6 +854,11 @@
     "boothDeleteConfirm": "Delete this photo? Its code will stop working.",
     "boothDeleteFailed": "Could not delete the photo. Try again.",
     "boothMinorTag": "child",
+    "boothOpened": "Opened on their phone",
+    "boothWaiting": "Waiting for the scan…",
+    "boothUnopenedNote": "A photo nobody scans is removed when you move on.",
+    "boothTagGallery": "in the gallery",
+    "boothTagUnopened": "not scanned",
     "photosKindEvent": "event",
     "photosKindCause": "cause",
     "photosCount": "{total, plural, one {# photo} other {# photos}} · {published} published",
@@ -2695,7 +2697,7 @@
   },
   "photo": {
     "title": "Your photo",
-    "intro": "Choose a frame, then share it or save it. This page is yours alone: only someone with this link can see it.",
+    "intro": "Choose a frame, then share it or save it.",
     "slogan": {
       "run": "I run for Santamore",
       "give": "I give to Santamore",
@@ -2705,7 +2707,9 @@
     "design": {
       "colour": "Colour",
       "white": "White",
-      "icon": "Red"
+      "icon": "Red",
+      "hat": "Hat",
+      "stack": "Prints"
     },
     "shapeLabel": "Shape",
     "shape": {
@@ -2715,9 +2719,12 @@
     "share": "Share",
     "download": "Save the photo",
     "shareUnavailable": "This browser can't share a photo directly. Save it, then post it from your gallery.",
-    "privateNote": "On a phone you can also press and hold the photo to save it.",
     "frameAlt": "Your photo in a Santamore frame: {slogan}, {event}",
     "delete": "Delete my photo",
+    "deleteTitle": "Delete my photo",
+    "deleteBodyGallery": "Your photo is in this event's gallery on our site. Delete it and it is gone from the gallery and from our storage.",
+    "deleteBody": "Delete it and it is gone from our storage, and this link stops working.",
+    "viewPhotos": "View event photos",
     "deleteConfirm": "Delete this photo for good? The link will stop working.",
     "deleteYes": "Yes, delete it",
     "deleteNo": "Keep it",
@@ -2725,8 +2732,6 @@
     "deletedTitle": "Your photo is deleted",
     "deletedBody": "It is gone from our storage and this link no longer works.",
     "missingTitle": "This photo isn't here",
-    "missingBody": "It may have been deleted. Ask the volunteer who took it to show the code again.",
-    "giveTitle": "Every euro goes to the cause",
-    "giveBody": "Sponsors pay for our events, so what you give reaches the cause in full."
+    "missingBody": "It may have been deleted. Ask the volunteer who took it to show the code again."
   }
 }

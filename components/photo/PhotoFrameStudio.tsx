@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteMyPhoto } from "@/app/[locale]/(site)/foto/actions";
 import { Link } from "@/i18n/navigation";
 import { FRAME_DESIGNS, FRAME_SHAPES, type FrameDesign, type FrameShape } from "@/lib/photo-booth";
-import { FRAME_LOGOS, drawFrame, type FrameFonts } from "@/lib/photo-frame";
+import { FRAME_ART, drawFrame, type FrameArt, type FrameArtKey, type FrameFonts } from "@/lib/photo-frame";
 
 function load(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -32,11 +32,67 @@ async function siteFonts(sample: string): Promise<FrameFonts> {
   return { display, body };
 }
 
+/** What each frame looks like, small: the buttons show the frame, they do not name it. */
+function DesignIcon({ design }: { design: FrameDesign }) {
+  const photo = "#8FAAB5";
+  return (
+    <svg viewBox="0 0 24 32" aria-hidden="true" className="h-8 w-6">
+      {design === "colour" ? (
+        <>
+          <rect x="1" y="1" width="22" height="30" rx="2.5" fill="#fff" stroke="#C9D6DB" />
+          <path d="M1.5 3.5a2 2 0 0 1 2-2h17a2 2 0 0 1 2 2V21h-21z" fill={photo} />
+          <rect x="6" y="24.2" width="12" height="1.8" rx="0.9" fill="#000" />
+          <rect x="9.5" y="27.4" width="5" height="1.4" rx="0.7" fill="#F35353" />
+        </>
+      ) : design === "white" ? (
+        <>
+          <rect x="1" y="1" width="22" height="30" rx="2.5" fill={photo} />
+          <path d="M1 18h22v10.5a2.5 2.5 0 0 1-2.500 2.5h-17A2.500 2.500 0 0 1 1 28.500z" fill="#243B44" />
+          <rect x="4" y="22" width="13" height="2" rx="1" fill="#fff" />
+          <rect x="4" y="25.6" width="8" height="1.4" rx="0.7" fill="#fff" opacity="0.7" />
+          <rect x="4" y="4" width="7" height="1.8" rx="0.9" fill="#fff" />
+        </>
+      ) : design === "icon" ? (
+        <>
+          <rect x="1" y="1" width="22" height="30" rx="2.5" fill={photo} />
+          <path d="M1 22h22v6.500a2.500 2.500 0 0 1-2.500 2.500h-17A2.500 2.500 0 0 1 1 28.500z" fill="#F35353" />
+          <circle cx="5.600" cy="26.500" r="2" fill="#fff" />
+          <rect x="9.500" y="25.600" width="10" height="1.800" rx="0.900" fill="#fff" />
+        </>
+      ) : design === "hat" ? (
+        <>
+          <rect x="1" y="1" width="22" height="30" rx="2.5" fill="#DDEBF0" />
+          <path d="M3.500 14.500 9 6.200l7.200-1.200-3.600 12.800-2.500 0.900z" fill={photo} />
+          <path d="M16.800 3.800l2.700 1.700-3.700 13.200-3.100-0.200z" fill="#fff" stroke="#000" strokeWidth="0.900" strokeLinejoin="round" />
+          <rect x="6" y="24.200" width="12" height="1.800" rx="0.900" fill="#0E3A46" />
+        </>
+      ) : (
+        <>
+          <rect x="1" y="1" width="22" height="30" rx="2.5" fill="#0E3A46" />
+          <rect x="6.500" y="7" width="13" height="17" rx="0.800" fill="#fff" opacity="0.55" transform="rotate(6 13 15.500)" />
+          <rect x="5" y="6.500" width="13" height="17" rx="0.800" fill="#fff" transform="rotate(-5 11.500 15)" />
+          <rect x="6.300" y="7.800" width="10.400" height="11.500" fill={photo} transform="rotate(-5 11.500 15)" />
+          <path d="M3 9.200 6.200 4.600l3.600-0.600-1.700 6z" fill="#F35353" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** A story is tall, a post is squarer: the outline says which. */
+function ShapeIcon({ shape }: { shape: FrameShape }) {
+  return (
+    <svg viewBox="0 0 24 32" aria-hidden="true" className="h-8 w-6" fill="none" stroke="currentColor" strokeWidth="1.8">
+      {shape === "story" ? <rect x="5.500" y="2" width="13" height="28" rx="2.500" /> : <rect x="3" y="7" width="18" height="20" rx="2.500" />}
+    </svg>
+  );
+}
+
 /**
  * The person's own page for a booth photograph: the picture in a Santamore
- * frame, three designs and two shapes to choose from, then share, download
- * or delete. The frame is drawn here in the browser, so changing the design
- * is instant and what is shared is exactly what is shown.
+ * frame, five designs and two shapes to choose from, then share, save or
+ * delete. The frame is drawn here in the browser, so changing the design is
+ * instant and what is shared is exactly what is shown.
  */
 export function PhotoFrameStudio({
   code,
@@ -44,6 +100,7 @@ export function PhotoFrameStudio({
   eventLine,
   eventName,
   eventHref,
+  inGallery,
 }: {
   code: string;
   slogan: string;
@@ -51,6 +108,8 @@ export function PhotoFrameStudio({
   eventName: string;
   /** The event's public page, when it has one. */
   eventHref: string | null;
+  /** The photograph is in the event's public gallery: the delete box says so. */
+  inGallery: boolean;
 }) {
   const t = useTranslations("photo");
   const locale = useLocale();
@@ -61,7 +120,7 @@ export function PhotoFrameStudio({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const assets = useRef<{ photo: HTMLImageElement; logos: Record<FrameDesign, HTMLImageElement>; fonts: FrameFonts } | null>(null);
+  const assets = useRef<{ photo: HTMLImageElement; art: FrameArt; fonts: FrameFonts } | null>(null);
   const blob = useRef<Blob | null>(null);
 
   const render = useCallback(
@@ -69,7 +128,7 @@ export function PhotoFrameStudio({
       const loaded = assets.current;
       if (!loaded) return;
       const canvas = document.createElement("canvas");
-      drawFrame(canvas, { photo: loaded.photo, logo: loaded.logos[nextDesign], design: nextDesign, shape: nextShape, slogan, eventLine, fonts: loaded.fonts, locale });
+      drawFrame(canvas, { photo: loaded.photo, art: loaded.art, design: nextDesign, shape: nextShape, slogan, eventLine, fonts: loaded.fonts, locale });
       const picture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
       if (!picture) return;
       blob.current = picture;
@@ -85,15 +144,10 @@ export function PhotoFrameStudio({
     let alive = true;
     (async () => {
       try {
-        const [photo, colour, white, icon, fonts] = await Promise.all([
-          load(`/api/foto/${code}`),
-          load(FRAME_LOGOS.colour.src),
-          load(FRAME_LOGOS.white.src),
-          load(FRAME_LOGOS.icon.src),
-          siteFonts(`${slogan} ${eventLine}`),
-        ]);
+        const keys = Object.keys(FRAME_ART) as FrameArtKey[];
+        const [photo, fonts, ...images] = await Promise.all([load(`/api/foto/${code}`), siteFonts(`${slogan} ${eventLine}`), ...keys.map((key) => load(FRAME_ART[key].src))]);
         if (!alive) return;
-        assets.current = { photo, logos: { colour, white, icon }, fonts };
+        assets.current = { photo, art: Object.fromEntries(keys.map((key, index) => [key, images[index]])) as FrameArt, fonts };
         await render("colour", "story");
         if (alive) setState("ready");
       } catch {
@@ -161,83 +215,85 @@ export function PhotoFrameStudio({
   }
 
   const size = FRAME_SHAPES[shape];
-  const chip = (active: boolean) =>
-    `rounded-lg px-4 py-2.5 text-[15px] font-semibold transition-colors ${active ? "bg-sea text-paper" : "bg-mist hover:bg-mist-2"}`;
+  const pick = (active: boolean) =>
+    `flex h-12 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${active ? "bg-mist-2 text-sea outline outline-2 -outline-offset-2 outline-sea" : "bg-mist text-black/55 hover:bg-mist-2"}`;
 
   return (
-    <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,18rem)] sm:items-start">
-      <div className="flex justify-center rounded-lg bg-mist p-3">
-        {url ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a blob drawn in this browser; an <img> so a long press saves it
-          <img src={url} alt={t("frameAlt", { slogan, event: eventName })} width={size.width} height={size.height} className="h-auto max-h-[70vh] w-auto max-w-full rounded-lg" />
-        ) : (
-          <div aria-busy className="aspect-[9/16] w-full max-w-[20rem] animate-pulse rounded-lg bg-mist-2 motion-reduce:animate-none" />
-        )}
-      </div>
-
-      <div>
-        <fieldset>
-          <legend className="text-[14px] font-semibold">{t("designLabel")}</legend>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {FRAME_DESIGNS.map((key) => (
-              <button key={key} type="button" aria-pressed={design === key} onClick={() => choose(key, shape)} className={chip(design === key)}>
-                {t(`design.${key}`)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <fieldset className="mt-4">
-          <legend className="text-[14px] font-semibold">{t("shapeLabel")}</legend>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {(Object.keys(FRAME_SHAPES) as FrameShape[]).map((key) => (
-              <button key={key} type="button" aria-pressed={shape === key} onClick={() => choose(design, key)} className={chip(shape === key)}>
-                {t(`shape.${key}`)}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <div className="mt-6 flex flex-col gap-2">
-          <button type="button" disabled={!url} onClick={() => void share()} className="rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
-            {t("share")}
-          </button>
+    <div>
+      <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] sm:items-start">
+        <div className="flex justify-center rounded-lg bg-mist p-3">
           {url ? (
-            <a href={url} download={fileName} className="rounded-lg bg-mist px-6 py-3.5 text-center text-[16px] font-semibold transition-colors hover:bg-mist-2">
-              {t("download")}
-            </a>
-          ) : null}
-        </div>
-        {note ? <p role="status" className="mt-3 text-[14px] leading-relaxed text-black/70">{note}</p> : null}
-        <p className="mt-3 text-[14px] leading-relaxed text-black/60">{t("privateNote")}</p>
-
-        {eventHref ? (
-          <p className="mt-5 border-t-[0.5px] border-line pt-4 text-[15px]">
-            <Link href={eventHref} className="font-semibold text-sea underline decoration-black/30 underline-offset-2 hover:text-sea-2">
-              {eventName} →
-            </Link>
-          </p>
-        ) : null}
-
-        <div className="mt-5 border-t-[0.5px] border-line pt-4">
-          {confirming ? (
-            <div className="rounded-lg bg-mist px-4 py-3">
-              <p className="text-[14.5px] font-semibold">{t("deleteConfirm")}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" disabled={busy} onClick={() => void remove()} className="rounded-lg bg-ink px-4 py-2.5 text-[14.5px] font-bold text-paper disabled:opacity-60">
-                  {t("deleteYes")}
-                </button>
-                <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="rounded-lg bg-paper px-4 py-2.5 text-[14.5px] font-semibold hover:bg-mist-2">
-                  {t("deleteNo")}
-                </button>
-              </div>
-            </div>
+            // eslint-disable-next-line @next/next/no-img-element -- a blob drawn in this browser; an <img> so a long press saves it
+            <img src={url} alt={t("frameAlt", { slogan, event: eventName })} width={size.width} height={size.height} className="h-auto max-h-[70vh] w-auto max-w-full rounded-lg" />
           ) : (
-            <button type="button" onClick={() => setConfirming(true)} className="text-[14.5px] font-semibold text-black/65 underline decoration-black/30 underline-offset-2 hover:text-red-dark">
-              {t("delete")}
-            </button>
+            <div aria-busy className="aspect-[9/16] w-full max-w-[20rem] animate-pulse rounded-lg bg-mist-2 motion-reduce:animate-none" />
           )}
         </div>
+
+        <div>
+          {/* frames, then shapes, on one line: each button shows what it gives */}
+          <div className="flex items-center gap-1.5">
+            <div role="group" aria-label={t("designLabel")} className="flex gap-1.5">
+              {FRAME_DESIGNS.map((key) => (
+                <button key={key} type="button" aria-pressed={design === key} aria-label={t(`design.${key}`)} title={t(`design.${key}`)} onClick={() => choose(key, shape)} className={pick(design === key)}>
+                  <DesignIcon design={key} />
+                </button>
+              ))}
+            </div>
+            <span aria-hidden className="mx-1 h-8 w-px shrink-0 bg-black/15" />
+            <div role="group" aria-label={t("shapeLabel")} className="flex gap-1.5">
+              {(Object.keys(FRAME_SHAPES) as FrameShape[]).map((key) => (
+                <button key={key} type="button" aria-pressed={shape === key} aria-label={t(`shape.${key}`)} title={t(`shape.${key}`)} onClick={() => choose(design, key)} className={pick(shape === key)}>
+                  <ShapeIcon shape={key} />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-col gap-2">
+            <button type="button" disabled={!url} onClick={() => void share()} className="rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
+              {t("share")}
+            </button>
+            {url ? (
+              <a href={url} download={fileName} className="rounded-lg bg-mist px-6 py-3.5 text-center text-[16px] font-semibold transition-colors hover:bg-mist-2">
+                {t("download")}
+              </a>
+            ) : null}
+          </div>
+          {note ? <p role="status" className="mt-3 text-[14px] leading-relaxed text-black/70">{note}</p> : null}
+
+          {eventHref ? (
+            <p className="mt-5 border-t-[0.5px] border-line pt-4 text-[15px]">
+              <Link href={eventHref} className="font-semibold text-sea underline decoration-black/30 underline-offset-2 hover:text-sea-2">
+                {t("viewPhotos")} →
+              </Link>
+            </p>
+          ) : null}
+        </div>
       </div>
+
+      {/* the way out, in plain sight: what deleting does, and the button */}
+      <section className="mt-10 rounded-lg bg-mist p-5 sm:p-6">
+        <h2 className="text-[16px] font-bold">{t("deleteTitle")}</h2>
+        <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-black/70">{t(inGallery ? "deleteBodyGallery" : "deleteBody")}</p>
+        {confirming ? (
+          <div className="mt-4">
+            <p className="text-[14.5px] font-semibold">{t("deleteConfirm")}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" disabled={busy} onClick={() => void remove()} className="inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
+                {t("deleteYes")}
+              </button>
+              <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="inline-flex h-12 items-center justify-center rounded-lg bg-paper px-6 text-[15.5px] font-semibold hover:bg-mist-2">
+                {t("deleteNo")}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirming(true)} className="mt-4 inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark">
+            {t("delete")}
+          </button>
+        )}
+      </section>
     </div>
   );
 }
