@@ -8,6 +8,7 @@ import { sendReceiptFor } from "@/lib/email/receipt";
 import { sendEmail } from "@/lib/email/send";
 import { getOrgBankDetails, hasBankDetails } from "@/lib/org";
 import { MAX_CENTS } from "@/lib/money";
+import { revalidatePublic } from "@/lib/public-data";
 import { PAYMENT_REFERENCE_PATTERN } from "@/lib/references";
 import { createClient } from "@/lib/supabase/server";
 
@@ -70,6 +71,100 @@ export async function approvePledge(input: unknown): Promise<ActionResult> {
 
   await sendReceiptFor(donationId);
   revalidatePath("/[locale]/admin/novac", "layout");
+  return { ok: true };
+}
+
+const moveSchema = z.object({
+  donationId: z.string().uuid(),
+  /** Where the pledge belongs: a fundraiser's page, or a cause directly. */
+  to: z.object({ kind: z.enum(["fundraiser", "campaign"]), id: z.string().uuid() }),
+});
+
+/**
+ * Move a pending pledge to the page it was meant for: a donor who pledged
+ * from the wrong button, or to the cause when they meant a fundraiser. Only
+ * a pending pledge moves (an approved gift is immutable). The pledge takes
+ * the cause and chapter of where it lands, as a new pledge there would, and
+ * its transfer details are owed again, since the reference is the page's.
+ */
+export async function movePledge(input: unknown): Promise<ActionResult> {
+  const parsed = moveSchema.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const { donationId, to } = parsed.data;
+  const supabase = await createClient();
+
+  let patch: { fundraiser_id: string | null; campaign_id: string; chapter_id?: string | null } | null = null;
+  if (to.kind === "fundraiser") {
+    const { data: fundraiser } = await supabase
+      .from("fundraisers")
+      .select("id, status, campaign_id, event:events(chapter_id)")
+      .eq("id", to.id)
+      .maybeSingle();
+    if (!fundraiser || fundraiser.status !== "active" || !fundraiser.campaign_id) return { ok: false };
+    const event = Array.isArray(fundraiser.event) ? fundraiser.event[0] : fundraiser.event;
+    patch = { fundraiser_id: fundraiser.id, campaign_id: fundraiser.campaign_id, ...(event?.chapter_id ? { chapter_id: event.chapter_id } : {}) };
+  } else {
+    const { data: campaign } = await supabase.from("campaigns").select("id, chapter_id").eq("id", to.id).maybeSingle();
+    if (!campaign) return { ok: false };
+    patch = { fundraiser_id: null, campaign_id: campaign.id, chapter_id: campaign.chapter_id };
+  }
+
+  const { error } = await supabase
+    .from("donations")
+    .update({ ...patch, instructions_sent_at: null })
+    .eq("id", donationId)
+    .eq("status", "pending")
+    .eq("rail", "sepa")
+    .select("id")
+    .single();
+  if (error) return { ok: false };
+
+  revalidatePath("/[locale]/admin/novac", "layout");
+  revalidatePublic();
+  return { ok: true };
+}
+
+const pledgeIdSchema = z.object({ donationId: z.string().uuid() });
+
+/**
+ * Withdraw a pending pledge (a duplicate, a mistake, a change of mind). It
+ * leaves every page and total at once; the row stays as the record and can
+ * be restored. Needs migration 0091: before it, the database refuses the
+ * state and this returns not ok.
+ */
+export async function withdrawPledge(input: unknown): Promise<ActionResult> {
+  const parsed = pledgeIdSchema.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("donations")
+    .update({ status: "withdrawn" })
+    .eq("id", parsed.data.donationId)
+    .eq("status", "pending")
+    .eq("rail", "sepa")
+    .select("id")
+    .single();
+  if (error) return { ok: false };
+  revalidatePath("/[locale]/admin/novac", "layout");
+  revalidatePublic();
+  return { ok: true };
+}
+
+/** Put a withdrawn pledge back (withdrawn by mistake). */
+export async function restorePledge(input: unknown): Promise<ActionResult> {
+  const parsed = pledgeIdSchema.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("donations")
+    .update({ status: "pending" })
+    .eq("id", parsed.data.donationId)
+    .eq("status", "withdrawn")
+    .select("id")
+    .single();
+  if (error) return { ok: false };
+  revalidatePath("/[locale]/admin/novac", "layout");
+  revalidatePublic();
   return { ok: true };
 }
 

@@ -16,7 +16,7 @@ export interface MyDonation {
   fee_covered_cents: number;
   net_cents: number;
   rail: "card" | "sepa" | "cash" | "other";
-  status: "pending" | "approved" | "declined" | "refunded";
+  status: "pending" | "approved" | "declined" | "refunded" | "withdrawn";
   is_recurring: boolean;
   is_anonymous: boolean;
   fundraiser_slug: string | null;

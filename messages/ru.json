@@ -706,7 +706,8 @@
       "pending": "в ожидании",
       "approved": "подтверждено",
       "declined": "отклонено",
-      "refunded": "возвращено"
+      "refunded": "возвращено",
+      "withdrawn": "отозвано"
     },
     "refund": "Возврат",
     "refundReason": "Причина (попадёт в публичный реестр)",
@@ -2034,7 +2035,17 @@
         "reach": "Контакт"
       }
     },
-    "supportersTabProspects": "Потенциальные"
+    "supportersTabProspects": "Потенциальные",
+    "pledgeMove": "Перенести",
+    "pledgeMoveTo": "Перенести на…",
+    "pledgeMoveCause": "Сама цель: {title}",
+    "pledgeMoveConfirm": "Перенести",
+    "pledgeMoved": "Перенесено.",
+    "pledgeWithdraw": "Отозвать",
+    "pledgeWithdrawConfirm": "Подтвердить отзыв",
+    "pledgeWithdrawn": "Отозвано.",
+    "pledgeRestore": "Вернуть",
+    "pledgeRestored": "Возвращено."
   },
   "forms": {
     "nameLabel": "Имя и фамилия",
@@ -2463,7 +2474,8 @@
       "pending": "ожидает перевода",
       "approved": "получено",
       "declined": "отклонено",
-      "refunded": "возвращено"
+      "refunded": "возвращено",
+      "withdrawn": "отозвано"
     },
     "rail": {
       "card": "карта",
