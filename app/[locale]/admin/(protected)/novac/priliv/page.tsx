@@ -154,7 +154,8 @@ export default async function AdminDonationsPage({
     ...pending
       .filter((row) => row.rail === "sepa")
       .map((row): PendingTarget => {
-        const page = row.campaign ?? row.fundraiser;
+        // A pledge to a fundraiser's page also records its cause: the page, and the reference the donor quotes, are the fundraiser's.
+        const page = row.fundraiser ?? row.campaign;
         return {
           target: "pledge",
           id: row.id,
@@ -199,7 +200,7 @@ export default async function AdminDonationsPage({
         </thead>
         <tbody>
           {rows.map((row) => {
-            const page = row.campaign ?? row.fundraiser;
+            const page = row.fundraiser ?? row.campaign;
             return (
               <tr key={row.id} className="border-b border-line-soft align-top">
                 <td className="py-2.5 pr-3 font-mono tabular-nums">
@@ -233,7 +234,10 @@ export default async function AdminDonationsPage({
                     <span className="block text-[13px] text-black/50">{row.donor_email}</span>
                   ) : null}
                 </td>
-                <td className="py-2.5 pr-3">{page?.title ?? "—"}</td>
+                <td className="py-2.5 pr-3">
+                  {page?.title ?? "—"}
+                  {row.fundraiser && row.campaign ? <span className="block text-[13px] text-black/50">{row.campaign.title}</span> : null}
+                </td>
                 <td className="py-2.5 font-mono">
                   {page?.payment_reference ?? "—"}
                   {mode === "pending" && row.rail === "cash" ? (
