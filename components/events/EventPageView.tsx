@@ -267,7 +267,14 @@ export function EventPageView({
     ) : null;
 
   return (
-    <div className={`mx-auto max-w-3xl px-5 py-12 sm:py-14 ${preview ? "pointer-events-none select-none" : ""}`}>
+    <>
+    {/* the cover leads the page, edge to edge */}
+    {cover ? (
+      <div className="relative aspect-[16/9] max-h-[min(72vh,720px)] w-full bg-mist">
+        <Image src={cover} alt="" fill priority sizes="100vw" className="object-cover" />
+      </div>
+    ) : null}
+    <div className={`mx-auto max-w-3xl px-5 ${cover ? "pb-12 pt-8 sm:pb-14 sm:pt-10" : "py-12 sm:py-14"} ${preview ? "pointer-events-none select-none" : ""}`}>
       {/* 1 — what it is */}
       <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-sea/80">
         {kindLabel}
@@ -277,9 +284,6 @@ export function EventPageView({
       <h1 className="type-display mt-2 text-4xl leading-[1.05] sm:text-5xl">{event.name || "…"}</h1>
       {event.description ? (
         <p className="mt-4 max-w-2xl whitespace-pre-line text-[17px] leading-relaxed text-black/80">{event.description}</p>
-      ) : null}
-      {cover ? (
-        <Image src={cover} alt="" width={1200} height={675} priority className="mt-6 aspect-[16/9] w-full rounded-lg bg-mist object-cover" />
       ) : null}
 
       {/* 2 — the facts */}
@@ -530,5 +534,6 @@ export function EventPageView({
         </Link>
       </p>
     </div>
+    </>
   );
 }
