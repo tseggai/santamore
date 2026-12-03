@@ -48,8 +48,13 @@ export function cleanPhotoCode(value: string): string | null {
   return PHOTO_CODE.test(code) ? code : null;
 }
 
-/** The three frames, named by the logo each carries. */
-export const FRAME_DESIGNS = ["colour", "white", "icon"] as const;
+/**
+ * The frames. Three are named by the logo they carry (the full-colour
+ * wordmark on paper, the white wordmark over the picture, the white icon on
+ * red); "hat" puts the photograph inside the Santamore hat, and "stack" is a
+ * pile of instant prints with the hat on its corner.
+ */
+export const FRAME_DESIGNS = ["colour", "white", "icon", "hat", "stack"] as const;
 export type FrameDesign = (typeof FRAME_DESIGNS)[number];
 
 /** Story (9:16) and post (4:5), in pixels. */

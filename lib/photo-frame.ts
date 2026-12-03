@@ -1,19 +1,41 @@
 /**
- * Draws a booth photograph inside one of the three Santamore frames, on a
- * canvas in the browser. Each frame carries the event's slogan, the event's
- * name and one treatment of the Santamore logo: the full-colour wordmark on
- * paper, the white wordmark over the picture, or the white icon on red.
+ * Draws a booth photograph inside one of the Santamore frames, on a canvas
+ * in the browser. Every frame carries the event's slogan, the event's name
+ * and a treatment of the Santamore mark:
+ *
+ *   colour — the picture above a paper panel with the full-colour wordmark
+ *   white  — the picture to every edge, white wordmark, words over a shade
+ *   icon   — a red band at the foot with the white icon
+ *   hat    — the picture inside the hat itself, on the pale winter blue
+ *   stack  — a pile of instant prints, the hat sitting on the top one's corner
  */
 import { FRAME_SHAPES, coverCrop, wrapLines, type FrameDesign, type FrameShape } from "@/lib/photo-booth";
 
 const RED = "#F35353";
+const SEA = "#0E3A46";
+const SEA_2 = "#15505F";
+const SKY = "#DDEBF0";
 
-/** The logo files in /public/brand, with the rectangle the artwork occupies inside each (they carry wide margins). */
-export const FRAME_LOGOS = {
-  colour: { src: "/brand/SantamoreLogo-Color.png", x: 256, y: 265, w: 2122, h: 575 },
-  white: { src: "/brand/SantamoreLogo-White.png", x: 256, y: 276, w: 2122, h: 554 },
-  icon: { src: "/brand/SantamoreIcon-White.png", x: 192, y: 200, w: 725, h: 704 },
+/**
+ * The artwork in /public/brand. The logos carry wide margins, so each names
+ * the rectangle its artwork occupies. The three hat files are the icon
+ * without its S, cut from the icon file itself and sharing one canvas: the
+ * whole hat, the red body alone (the window a photograph shows through) and
+ * the band and bobble that go back on top.
+ */
+export const FRAME_ART = {
+  logoColour: { src: "/brand/SantamoreLogo-Color.png", x: 256, y: 265, w: 2122, h: 575 },
+  logoWhite: { src: "/brand/SantamoreLogo-White.png", x: 256, y: 276, w: 2122, h: 554 },
+  iconWhite: { src: "/brand/SantamoreIcon-White.png", x: 192, y: 200, w: 725, h: 704 },
+  hat: { src: "/brand/SantamoreHat-Color.png", x: 0, y: 0, w: 635, h: 712 },
+  hatBody: { src: "/brand/SantamoreHat-Body.png", x: 0, y: 0, w: 635, h: 712 },
+  hatTrim: { src: "/brand/SantamoreHat-Trim.png", x: 0, y: 0, w: 635, h: 712 },
 } as const;
+export type FrameArtKey = keyof typeof FRAME_ART;
+export type FrameArt = Record<FrameArtKey, CanvasImageSource>;
+
+/** Where the red body sits inside the hat's canvas, as fractions: the box a photograph has to cover. */
+const HAT_WINDOW = { x: 0, y: 0.03, w: 0.78, h: 0.84 };
 
 export interface FrameFonts {
   /** Julius Sans One: capitals by design, Latin only. */
@@ -22,13 +44,15 @@ export interface FrameFonts {
   body: string;
 }
 
+type Photo = CanvasImageSource & { width: number; height: number };
+
 export interface FrameInput {
-  photo: CanvasImageSource & { width: number; height: number };
-  logo: CanvasImageSource;
+  photo: Photo;
+  art: FrameArt;
   design: FrameDesign;
   shape: FrameShape;
   slogan: string;
-  /** The event's name, and its date when there is room. */
+  /** The event's name and date on one line. */
   eventLine: string;
   fonts: FrameFonts;
   locale: string;
@@ -50,16 +74,20 @@ function fitSlogan(ctx: CanvasRenderingContext2D, text: string, fonts: FrameFont
   return { size: min, lines: wrapLines(text, maxWidth, maxLines + 1, (line) => ctx.measureText(line).width).lines };
 }
 
-function drawLogo(ctx: CanvasRenderingContext2D, image: CanvasImageSource, design: FrameDesign, x: number, y: number, width: number): number {
-  const box = FRAME_LOGOS[design];
+function drawArt(ctx: CanvasRenderingContext2D, art: FrameArt, key: FrameArtKey, x: number, y: number, width: number): number {
+  const box = FRAME_ART[key];
   const height = (width * box.h) / box.w;
-  ctx.drawImage(image, box.x, box.y, box.w, box.h, x, y, width, height);
+  ctx.drawImage(art[key], box.x, box.y, box.w, box.h, x, y, width, height);
   return height;
 }
 
-function drawPhoto(ctx: CanvasRenderingContext2D, photo: FrameInput["photo"], width: number, height: number) {
+function artHeight(key: FrameArtKey, width: number): number {
+  return (width * FRAME_ART[key].h) / FRAME_ART[key].w;
+}
+
+function drawPhoto(ctx: CanvasRenderingContext2D, photo: Photo, x: number, y: number, width: number, height: number) {
   const crop = coverCrop(photo.width, photo.height, width, height);
-  ctx.drawImage(photo, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, width, height);
+  ctx.drawImage(photo, crop.sx, crop.sy, crop.sw, crop.sh, x, y, width, height);
 }
 
 /** One line cut to a width with an ellipsis, for an event name that runs long. */
@@ -70,6 +98,69 @@ function clip(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
   return `${cut.trimEnd()}…`;
 }
 
+/** Centred lines from `top` down; returns where the next thing may start. */
+function centredLines(ctx: CanvasRenderingContext2D, lines: string[], size: number, centre: number, top: number, lineHeight: number): number {
+  let y = top;
+  for (const line of lines) {
+    y += lineHeight;
+    ctx.fillText(line, centre, y - size * 0.2);
+  }
+  return y;
+}
+
+/** A six-armed snowflake in thin white strokes, as on the Santamore Week material. */
+function flake(ctx: CanvasRenderingContext2D, cx: number, cy: number, radius: number, alpha: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+  ctx.lineWidth = Math.max(3, radius * 0.045);
+  ctx.lineCap = "round";
+  for (let arm = 0; arm < 6; arm += 1) {
+    ctx.rotate(Math.PI / 3);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -radius);
+    for (const at of [0.42, 0.7]) {
+      ctx.moveTo(0, -radius * at);
+      ctx.lineTo(-radius * 0.2, -radius * (at + 0.2));
+      ctx.moveTo(0, -radius * at);
+      ctx.lineTo(radius * 0.2, -radius * (at + 0.2));
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** The photograph showing through the hat's red body, with the band and bobble back on top. */
+function drawHatPhoto(ctx: CanvasRenderingContext2D, input: FrameInput, x: number, y: number, width: number) {
+  const height = artHeight("hat", width);
+  const layer = document.createElement("canvas");
+  layer.width = Math.round(width);
+  layer.height = Math.round(height);
+  const inner = layer.getContext("2d");
+  if (!inner) return;
+  inner.drawImage(input.art.hatBody, 0, 0, layer.width, layer.height);
+  inner.globalCompositeOperation = "source-in";
+  drawPhoto(inner, input.photo, HAT_WINDOW.x * layer.width, HAT_WINDOW.y * layer.height, HAT_WINDOW.w * layer.width, HAT_WINDOW.h * layer.height);
+  ctx.drawImage(layer, x, y, width, height);
+  ctx.drawImage(input.art.hatTrim, x, y, width, height);
+}
+
+/** An instant print: white card, the picture, a deeper white foot. Drawn around its own centre so it can be turned. */
+function drawPrint(ctx: CanvasRenderingContext2D, photo: Photo, cx: number, cy: number, width: number, height: number, turn: number, border: number, footHeight: number) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(turn);
+  ctx.shadowColor = "rgba(0,0,0,0.35)";
+  ctx.shadowBlur = 40;
+  ctx.shadowOffsetY = 14;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(-width / 2, -height / 2, width, height);
+  ctx.shadowColor = "transparent";
+  drawPhoto(ctx, photo, -width / 2 + border, -height / 2 + border, width - border * 2, height - border - footHeight);
+  ctx.restore();
+}
+
 export function drawFrame(canvas: HTMLCanvasElement, input: FrameInput): void {
   const { width: W, height: H } = FRAME_SHAPES[input.shape];
   canvas.width = W;
@@ -77,30 +168,26 @@ export function drawFrame(canvas: HTMLCanvasElement, input: FrameInput): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const story = input.shape === "story";
-  // Instagram lays its own controls over the foot of a story: nothing that must be read goes there.
+  // Instagram lays its own controls over the head and the foot of a story: nothing that must be read goes there.
   const foot = story ? 170 : 0;
+  const head = story ? 170 : 0;
   const slogan = input.slogan.toLocaleUpperCase(input.locale === "me" ? "sr-Latn" : input.locale);
   ctx.textBaseline = "alphabetic";
 
   if (input.design === "colour") {
     // Paper under the picture: slogan, a red rule, the event, the full-colour wordmark.
     const panel = story ? 560 : 400;
-    drawPhoto(ctx, input.photo, W, H - panel);
+    drawPhoto(ctx, input.photo, 0, 0, W, H - panel);
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, H - panel, W, panel);
     const fitted = fitSlogan(ctx, slogan, input.fonts, 920, 2, 74, 40);
     const lineHeight = fitted.size * 1.16;
     const logoWidth = 300;
-    const logoHeight = (logoWidth * FRAME_LOGOS.colour.h) / FRAME_LOGOS.colour.w;
-    const block = fitted.lines.length * lineHeight + 26 + 4 + 44 + 30 + 40 + logoHeight;
-    let y = H - panel + (panel - foot - block) / 2;
+    const block = fitted.lines.length * lineHeight + 26 + 4 + 44 + 40 + artHeight("logoColour", logoWidth);
     ctx.textAlign = "center";
     ctx.fillStyle = "#000000";
     ctx.font = sloganFont(slogan, fitted.size, input.fonts);
-    for (const line of fitted.lines) {
-      y += lineHeight;
-      ctx.fillText(line, W / 2, y - fitted.size * 0.2);
-    }
+    let y = centredLines(ctx, fitted.lines, fitted.size, W / 2, H - panel + (panel - foot - block) / 2, lineHeight);
     y += 26;
     ctx.fillStyle = RED;
     ctx.fillRect(W / 2 - 48, y, 96, 4);
@@ -108,12 +195,91 @@ export function drawFrame(canvas: HTMLCanvasElement, input: FrameInput): void {
     ctx.fillStyle = "rgba(0,0,0,0.62)";
     ctx.font = `600 30px ${input.fonts.body}`;
     ctx.fillText(clip(ctx, input.eventLine, 920), W / 2, y);
-    y += 40;
-    drawLogo(ctx, input.logo, "colour", (W - logoWidth) / 2, y, logoWidth);
+    drawArt(ctx, input.art, "logoColour", (W - logoWidth) / 2, y + 40, logoWidth);
     return;
   }
 
-  drawPhoto(ctx, input.photo, W, H);
+  if (input.design === "hat") {
+    // The pale winter blue, the photograph inside the hat, the words in sea beneath.
+    ctx.fillStyle = SKY;
+    ctx.fillRect(0, 0, W, H);
+    flake(ctx, W - 70, head + 90, 170, 0.75);
+    flake(ctx, 60, H - foot - 330, 120, 0.6);
+    flake(ctx, 150, head + 70, 34, 0.85);
+    const fitted = fitSlogan(ctx, slogan, input.fonts, 940, 2, story ? 78 : 64, 38);
+    const lineHeight = fitted.size * 1.16;
+    const logoWidth = story ? 290 : 240;
+    const words = fitted.lines.length * lineHeight + 22 + 4 + 42 + 36 + artHeight("logoColour", logoWidth);
+    const top = head + (story ? 40 : 46);
+    const bottom = H - foot - (story ? 60 : 50);
+    const gap = story ? 54 : 34;
+    const hatWidth = Math.min(story ? 900 : 760, ((bottom - top - words - gap) * FRAME_ART.hat.w) / FRAME_ART.hat.h);
+    const hatHeight = artHeight("hat", hatWidth);
+    // The hat leans left of its box (the band and bobble sit to the right): nudge it so the whole reads as centred.
+    drawHatPhoto(ctx, input, (W - hatWidth) / 2 + hatWidth * 0.03, top + (bottom - top - words - gap - hatHeight) / 2, hatWidth);
+    ctx.textAlign = "center";
+    ctx.fillStyle = SEA;
+    ctx.font = sloganFont(slogan, fitted.size, input.fonts);
+    let y = centredLines(ctx, fitted.lines, fitted.size, W / 2, bottom - words, lineHeight);
+    y += 22;
+    ctx.fillStyle = RED;
+    ctx.fillRect(W / 2 - 48, y, 96, 4);
+    y += 4 + 42;
+    ctx.fillStyle = "rgba(14,58,70,0.8)";
+    ctx.font = `600 ${story ? 30 : 28}px ${input.fonts.body}`;
+    ctx.fillText(clip(ctx, input.eventLine, 940), W / 2, y);
+    drawArt(ctx, input.art, "logoColour", (W - logoWidth) / 2, y + 36, logoWidth);
+    return;
+  }
+
+  if (input.design === "stack") {
+    // A dark sea ground lit from the middle, two instant prints, the hat on the top one's corner.
+    const light = ctx.createRadialGradient(W / 2, H * 0.42, 60, W / 2, H * 0.42, H * 0.75);
+    light.addColorStop(0, SEA_2);
+    light.addColorStop(1, "#08262E");
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, W, H);
+    const cardWidth = story ? 820 : 700;
+    const border = story ? 36 : 30;
+    const cardFoot = story ? 170 : 140;
+    const pictureHeight = story ? 940 : 700;
+    const cardHeight = border + pictureHeight + cardFoot;
+    const logoWidth = story ? 270 : 230;
+    const below = 30 + 60 + artHeight("logoWhite", logoWidth);
+    const top = head + (story ? 120 : 110);
+    const bottom = H - foot - (story ? 60 : 44);
+    const cy = top + (bottom - top - below - cardHeight) / 2 + cardHeight / 2;
+    const turn = (-3.5 * Math.PI) / 180;
+    drawPrint(ctx, input.photo, W / 2 + 34, cy + 26, cardWidth, cardHeight, (5 * Math.PI) / 180, border, cardFoot);
+    drawPrint(ctx, input.photo, W / 2, cy, cardWidth, cardHeight, turn, border, cardFoot);
+    // The slogan is written on the print's foot, and the hat sits on its top-left corner, as if the print wore it.
+    ctx.save();
+    ctx.translate(W / 2, cy);
+    ctx.rotate(turn);
+    const fitted = fitSlogan(ctx, slogan, input.fonts, cardWidth - border * 2 - 20, 2, story ? 56 : 48, 30);
+    const lineHeight = fitted.size * 1.14;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#000000";
+    ctx.font = sloganFont(slogan, fitted.size, input.fonts);
+    centredLines(ctx, fitted.lines, fitted.size, 0, cardHeight / 2 - cardFoot + (cardFoot - fitted.lines.length * lineHeight) / 2, lineHeight);
+    const hatWidth = story ? 300 : 250;
+    ctx.translate(-cardWidth / 2, -cardHeight / 2);
+    ctx.rotate((-8 * Math.PI) / 180);
+    ctx.shadowColor = "rgba(0,0,0,0.3)";
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
+    drawArt(ctx, input.art, "hat", -hatWidth * 0.3, -artHeight("hat", hatWidth) * 0.5, hatWidth);
+    ctx.restore();
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.font = `600 ${story ? 30 : 28}px ${input.fonts.body}`;
+    const eventY = bottom - artHeight("logoWhite", logoWidth) - 60 + 28;
+    ctx.fillText(clip(ctx, input.eventLine, 940), W / 2, eventY);
+    drawArt(ctx, input.art, "logoWhite", (W - logoWidth) / 2, bottom - artHeight("logoWhite", logoWidth), logoWidth);
+    return;
+  }
+
+  drawPhoto(ctx, input.photo, 0, 0, W, H);
 
   if (input.design === "white") {
     // The picture to every edge, darkened where the words sit: white wordmark above, slogan and event below.
@@ -122,13 +288,13 @@ export function drawFrame(canvas: HTMLCanvasElement, input: FrameInput): void {
     top.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = top;
     ctx.fillRect(0, 0, W, H * 0.26);
-    const bottom = ctx.createLinearGradient(0, H * 0.42, 0, H);
-    bottom.addColorStop(0, "rgba(0,0,0,0)");
-    bottom.addColorStop(0.55, "rgba(0,0,0,0.62)");
-    bottom.addColorStop(1, "rgba(0,0,0,0.86)");
-    ctx.fillStyle = bottom;
+    const shade = ctx.createLinearGradient(0, H * 0.42, 0, H);
+    shade.addColorStop(0, "rgba(0,0,0,0)");
+    shade.addColorStop(0.55, "rgba(0,0,0,0.62)");
+    shade.addColorStop(1, "rgba(0,0,0,0.86)");
+    ctx.fillStyle = shade;
     ctx.fillRect(0, H * 0.42, W, H * 0.58);
-    drawLogo(ctx, input.logo, "white", 64, story ? 170 : 64, 330);
+    drawArt(ctx, input.art, "logoWhite", 64, head || 64, 330);
     const fitted = fitSlogan(ctx, slogan, input.fonts, 952, 3, 92, 44);
     const lineHeight = fitted.size * 1.14;
     ctx.textAlign = "left";
@@ -152,7 +318,7 @@ export function drawFrame(canvas: HTMLCanvasElement, input: FrameInput): void {
   ctx.fillRect(0, H - band, W, band);
   const icon = 148;
   const live = band - foot;
-  drawLogo(ctx, input.logo, "icon", 60, H - band + (live - icon) / 2, icon);
+  drawArt(ctx, input.art, "iconWhite", 60, H - band + (live - icon) / 2, icon);
   const left = 60 + icon + 36;
   const room = W - left - 60;
   const fitted = fitSlogan(ctx, slogan, input.fonts, room, 2, 62, 34);

@@ -828,22 +828,19 @@
     "eventsTabRegistrations": "Prijave",
     "eventsTabPhotoBooth": "Foto-kutak",
     "boothTitle": "Foto-kutak",
-    "boothIntro": "Fotografišite one koji su učestvovali, pa im pokažite kod. Skeniraju ga i dobijaju svoju fotografiju u Santamore okviru, za dijeljenje ili čuvanje.",
+    "boothIntro": "Vi fotografišete, oni skeniraju.",
     "boothEvent": "Događaj",
     "boothNoEvents": "Još nema događaja.",
     "boothNotReady": "Foto-kutak traži da se u Supabase-u primijeni migracija 0093 prije prvog fotografisanja.",
     "boothSlogan": "Slogan na okviru",
-    "boothSloganHint": "Jedan red koji kaže šta su uradili. Prati jezik stranice; vaš red se prikazuje onako kako ga napišete.",
+    "boothSloganHint": "Jedan red koji kaže šta su uradili.",
     "boothSloganCustom": "Naš red",
     "boothSloganCustomHint": "Još {count} znakova",
     "boothSloganSave": "Sačuvaj slogan",
     "boothSaved": "Sačuvano",
     "boothSaveFailed": "Čuvanje nije uspjelo. Pokušajte ponovo.",
     "boothTakeTitle": "Sljedeća fotografija",
-    "boothConsent": "Osoba je pristala na ovo fotografisanje.",
-    "boothConsentParent": "Roditelj ili staratelj je pristao na ovu fotografiju.",
-    "boothMinor": "Ovo je dijete (mlađe od 18).",
-    "boothConsentFirst": "Prvo označite saglasnost.",
+    "boothMinor": "Dijete: ova fotografija ne ide u javnu galeriju",
     "boothTake": "Fotografiši",
     "boothSending": "Šaljem…",
     "boothScanTitle": "Skenirajte i preuzmite fotografiju",
@@ -857,6 +854,11 @@
     "boothDeleteConfirm": "Obrisati ovu fotografiju? Njen kod više neće raditi.",
     "boothDeleteFailed": "Brisanje nije uspjelo. Pokušajte ponovo.",
     "boothMinorTag": "dijete",
+    "boothOpened": "Otvoreno na njihovom telefonu",
+    "boothWaiting": "Čekam skeniranje…",
+    "boothUnopenedNote": "Fotografija koju niko ne skenira briše se kad pređete na sljedeću.",
+    "boothTagGallery": "u galeriji",
+    "boothTagUnopened": "nije skenirano",
     "photosKindEvent": "događaj",
     "photosKindCause": "cilj",
     "photosCount": "{total, plural, one {# fotografija} few {# fotografije} other {# fotografija}} · {published} objavljeno",
@@ -2695,7 +2697,7 @@
   },
   "photo": {
     "title": "Vaša fotografija",
-    "intro": "Izaberite okvir, pa je podijelite ili sačuvajte. Ova stranica je samo vaša: vidi je samo onaj ko ima ovaj link.",
+    "intro": "Izaberite okvir, pa je podijelite ili sačuvajte.",
     "slogan": {
       "run": "Trčim za Santamore",
       "give": "Dajem za Santamore",
@@ -2705,7 +2707,9 @@
     "design": {
       "colour": "U boji",
       "white": "Bijeli",
-      "icon": "Crveni"
+      "icon": "Crveni",
+      "hat": "Kapa",
+      "stack": "Fotografije"
     },
     "shapeLabel": "Format",
     "shape": {
@@ -2715,9 +2719,12 @@
     "share": "Podijeli",
     "download": "Sačuvaj fotografiju",
     "shareUnavailable": "Ovaj pregledač ne može direktno podijeliti fotografiju. Sačuvajte je, pa je objavite iz galerije.",
-    "privateNote": "Na telefonu fotografiju možete sačuvati i dugim pritiskom na nju.",
     "frameAlt": "Vaša fotografija u Santamore okviru: {slogan}, {event}",
     "delete": "Obriši moju fotografiju",
+    "deleteTitle": "Obriši moju fotografiju",
+    "deleteBodyGallery": "Vaša fotografija je u galeriji ovog događaja na našem sajtu. Ako je obrišete, nestaje iz galerije i iz našeg skladišta.",
+    "deleteBody": "Ako je obrišete, nestaje iz našeg skladišta i ovaj link prestaje da radi.",
+    "viewPhotos": "Pogledaj fotografije sa događaja",
     "deleteConfirm": "Trajno obrisati ovu fotografiju? Link više neće raditi.",
     "deleteYes": "Da, obriši",
     "deleteNo": "Zadrži",
@@ -2725,8 +2732,6 @@
     "deletedTitle": "Vaša fotografija je obrisana",
     "deletedBody": "Uklonjena je iz našeg skladišta i ovaj link više ne radi.",
     "missingTitle": "Ove fotografije nema",
-    "missingBody": "Možda je obrisana. Zamolite volontera koji ju je napravio da ponovo pokaže kod.",
-    "giveTitle": "Svaki euro ide cilju",
-    "giveBody": "Naše događaje plaćaju sponzori, pa ono što date stiže cilju u cjelosti."
+    "missingBody": "Možda je obrisana. Zamolite volontera koji ju je napravio da ponovo pokaže kod."
   }
 }

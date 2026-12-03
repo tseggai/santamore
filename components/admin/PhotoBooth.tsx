@@ -2,9 +2,9 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { deleteEventPhoto, recordEventPhoto, saveBoothSettings } from "@/app/[locale]/admin/(protected)/dogadjaji/foto/actions";
+import { deleteEventPhoto, leavePhoto, photoWasOpened, recordEventPhoto, saveBoothSettings } from "@/app/[locale]/admin/(protected)/dogadjaji/foto/actions";
 import { QrImage } from "@/components/QrImage";
 import { describeUploadError, downscaleToJpeg } from "@/lib/images";
 import { PHOTO_BUCKET, SLOGAN_KEYS, SLOGAN_MAX, type BoothSettings, type SloganChoice } from "@/lib/photo-booth";
@@ -23,6 +23,10 @@ export interface BoothPhoto {
   code: string;
   isMinor: boolean;
   createdAt: string;
+  /** The person scanned the code and opened their page. */
+  opened: boolean;
+  /** It is in the event's public gallery. */
+  inGallery: boolean;
   /** A short-lived signed URL for the thumbnail; null when the object is gone. */
   url: string | null;
 }
@@ -31,8 +35,9 @@ const fieldClass = "mt-1 w-full rounded-lg border-[1.5px] border-line bg-paper p
 
 /**
  * The booth as a volunteer uses it on a phone, top to bottom: the event,
- * its slogan, the two ticks, one big button for the camera, then the QR
- * code for the person just photographed.
+ * its slogan, one big button for the camera, then the QR code for the
+ * person just photographed. Nobody ticks an agreement: the scan is the
+ * agreement, and a photograph nobody scans is removed on moving on.
  */
 export function PhotoBooth({
   events,
@@ -60,12 +65,28 @@ export function PhotoBooth({
   const [sloganKey, setSloganKey] = useState<SloganChoice>(settings.sloganKey);
   const [sloganText, setSloganText] = useState(settings.sloganText ?? "");
   const [saving, setSaving] = useState<"idle" | "busy" | "saved" | "error">("idle");
-  const [consent, setConsent] = useState(false);
   const [isMinor, setIsMinor] = useState(false);
   const [state, setState] = useState<"idle" | "busy">("idle");
   const [error, setError] = useState<string | null>(null);
-  /** The code on screen: the photograph just taken, or one reopened from the list. */
-  const [shown, setShown] = useState<string | null>(null);
+  /** The photograph whose code is on screen: the one just taken, or one reopened from the list. */
+  const [shown, setShown] = useState<{ id: string; code: string; opened: boolean } | null>(null);
+
+  // While a code is on screen, ask now and then whether it has been scanned, so the volunteer sees it land.
+  const waitingFor = shown && !shown.opened ? shown.id : null;
+  useEffect(() => {
+    if (!waitingFor) return;
+    let alive = true;
+    const timer = window.setInterval(async () => {
+      const status = await photoWasOpened({ id: waitingFor }).catch(() => null);
+      if (!alive || !status) return;
+      if (status.gone) setShown((current) => (current?.id === waitingFor ? null : current));
+      else if (status.opened) setShown((current) => (current?.id === waitingFor ? { ...current, opened: true } : current));
+    }, 3000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [waitingFor]);
 
   const time = new Intl.DateTimeFormat(htmlLang(locale), { hour: "2-digit", minute: "2-digit" });
   const day = new Intl.DateTimeFormat(htmlLang(locale), { day: "numeric", month: "short" });
@@ -89,10 +110,9 @@ export function PhotoBooth({
       const path = `${selectedId}/${crypto.randomUUID()}.jpg`;
       const { error: uploadError } = await createClient().storage.from(PHOTO_BUCKET).upload(path, picture, { contentType: "image/jpeg" });
       if (uploadError) throw uploadError;
-      const result = await recordEventPhoto({ eventId: selectedId, path, consent: true, isMinor });
-      if (!result.ok || !result.code) throw new Error(result.error ?? "server");
-      setShown(result.code);
-      setConsent(false);
+      const result = await recordEventPhoto({ eventId: selectedId, path, isMinor });
+      if (!result.ok || !result.code || !result.id) throw new Error(result.error ?? "server");
+      setShown({ id: result.id, code: result.code, opened: false });
       setIsMinor(false);
       router.refresh();
     } catch (cause) {
@@ -108,11 +128,20 @@ export function PhotoBooth({
     if (!window.confirm(t("boothDeleteConfirm"))) return;
     const result = await deleteEventPhoto({ id: photo.id }).catch(() => ({ ok: false }));
     if (result.ok) {
-      if (shown === photo.code) setShown(null);
+      if (shown?.id === photo.id) setShown(null);
       router.refresh();
     } else {
       setError(t("boothDeleteFailed"));
     }
+  };
+
+  // Moving on: a photograph nobody scanned goes (the server decides, from whether the page was opened).
+  const next = async () => {
+    const leaving = shown;
+    setShown(null);
+    if (!leaving) return;
+    const result = await leavePhoto({ id: leaving.id }).catch(() => ({ removed: false }));
+    if (result.removed) router.refresh();
   };
 
   return (
@@ -176,11 +205,17 @@ export function PhotoBooth({
             <section aria-live="polite" className="rounded-lg bg-mist px-4 py-5 text-center">
               <p className="type-eyebrow text-sea/80">{t("boothScanTitle")}</p>
               <div className="mt-3 flex justify-center">
-                <QrImage value={`${linkBase}${shown}`} alt={t("boothScanAlt")} size={260} />
+                <QrImage value={`${linkBase}${shown.code}`} alt={t("boothScanAlt")} size={260} />
               </div>
-              <p className="mt-3 text-[15px] leading-relaxed text-black/70">{t("boothScanHint")}</p>
-              <p className="mt-1 break-all font-mono text-[14px] font-semibold tabular-nums text-black/70">{`${linkBase}${shown}`}</p>
-              <button type="button" onClick={() => setShown(null)} className="mt-4 rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark">
+              {shown.opened ? (
+                <p role="status" className="mt-3 text-[16px] font-bold text-sea">✓ {t("boothOpened")}</p>
+              ) : (
+                <>
+                  <p className="mt-3 text-[15px] leading-relaxed text-black/70">{t("boothScanHint")}</p>
+                  <p role="status" className="mt-1 text-[14px] text-black/55">{t("boothWaiting")} {t("boothUnopenedNote")}</p>
+                </>
+              )}
+              <button type="button" onClick={() => void next()} className="mt-4 rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark">
                 {t("boothNext")}
               </button>
             </section>
@@ -188,11 +223,7 @@ export function PhotoBooth({
             <section className="rounded-lg bg-mist px-4 py-4">
               <p className="text-[14px] font-semibold">{t("boothTakeTitle")}</p>
               <label className="mt-3 flex items-start gap-2.5 text-[15.5px]">
-                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-5 w-5 accent-sea" />
-                <span>{isMinor ? t("boothConsentParent") : t("boothConsent")}</span>
-              </label>
-              <label className="mt-2 flex items-start gap-2.5 text-[15.5px]">
-                <input type="checkbox" checked={isMinor} onChange={(e) => { setIsMinor(e.target.checked); setConsent(false); }} className="mt-0.5 h-5 w-5 accent-sea" />
+                <input type="checkbox" checked={isMinor} onChange={(e) => setIsMinor(e.target.checked)} className="mt-0.5 h-5 w-5 accent-sea" />
                 <span>{t("boothMinor")}</span>
               </label>
               <input
@@ -210,13 +241,12 @@ export function PhotoBooth({
               />
               <button
                 type="button"
-                disabled={!consent || state === "busy"}
+                disabled={state === "busy"}
                 onClick={() => camera.current?.click()}
                 className="mt-4 w-full rounded-lg bg-red px-6 py-4 text-[17px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60"
               >
                 {state === "busy" ? t("boothSending") : t("boothTake")}
               </button>
-              {!consent ? <p className="mt-2 text-[13.5px] text-black/55">{t("boothConsentFirst")}</p> : null}
             </section>
           )}
           {error ? <p role="alert" className="text-[14.5px] font-semibold text-red-dark">{error}</p> : null}
@@ -237,10 +267,10 @@ export function PhotoBooth({
                     )}
                     <p className="mt-2 font-mono text-[14px] tabular-nums text-black/70">
                       {time.format(new Date(photo.createdAt))}
-                      {photo.isMinor ? <span className="ml-2 font-sans text-black/55">· {t("boothMinorTag")}</span> : null}
+                      <span className="ml-2 text-black/55">· {photo.isMinor ? t("boothMinorTag") : photo.inGallery ? t("boothTagGallery") : photo.opened ? "✓" : t("boothTagUnopened")}</span>
                     </p>
                     <div className="mt-1.5 flex gap-1.5">
-                      <button type="button" onClick={() => { setShown(photo.code); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="flex-1 rounded-lg bg-paper px-2 py-2 text-[14px] font-semibold hover:bg-mist-2">
+                      <button type="button" onClick={() => { setShown({ id: photo.id, code: photo.code, opened: photo.opened }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="flex-1 rounded-lg bg-paper px-2 py-2 text-[14px] font-semibold hover:bg-mist-2">
                         {t("boothShowQr")}
                       </button>
                       <button type="button" onClick={() => void remove(photo)} aria-label={t("boothDelete")} title={t("boothDelete")} className="rounded-lg bg-paper px-3 py-2 text-[16px] leading-none hover:bg-mist-2 hover:text-red-dark">
