@@ -623,7 +623,7 @@ export function EventForm({
           </div>
         ) : null}
         <div className="sm:col-span-2">
-          <p className={labelClass}>{kind === "social" ? t("evTiersTickets") : t("evTiers")}</p>
+          <p className={labelClass}>{t("evTiers")}</p>
           <p className="text-[13px] text-black/55">{t("evTiersHint")}</p>
           {kind === "social" ? <p className="text-[13px] text-black/55">{t("evTierSeatsHint")}</p> : null}
           <div className="mt-2 space-y-2">
