@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 
 import { ConfirmCashButton } from "@/components/admin/ConfirmCashButton";
+import { PledgeActions, RestorePledgeButton, type PledgeDestination } from "@/components/admin/PledgeActions";
 import { PledgeInstructionsCard } from "@/components/admin/PledgeInstructionsCard";
 import { DonationActions } from "@/components/admin/DonationActions";
 import { ReconciliationTool } from "@/components/admin/ReconciliationTool";
@@ -20,7 +21,9 @@ interface DonationRow {
   donor_email: string | null;
   is_recurring: boolean;
   rail: "sepa" | "cash";
-  status: "pending" | "approved" | "declined" | "refunded";
+  status: "pending" | "approved" | "declined" | "refunded" | "withdrawn";
+  campaign_id: string | null;
+  fundraiser_id: string | null;
   created_at: string;
   approved_at: string | null;
   campaign: { title: string; payment_reference: string } | null;
@@ -37,7 +40,7 @@ interface RegistrationQueueRow {
 }
 
 const SELECT =
-  "id, amount_cents, donor_name, donor_email, is_recurring, rail, status, created_at, approved_at, campaign:campaigns(title, payment_reference), fundraiser:fundraisers(title, payment_reference)";
+  "id, amount_cents, donor_name, donor_email, is_recurring, rail, status, created_at, approved_at, campaign_id, fundraiser_id, campaign:campaigns(title, payment_reference), fundraiser:fundraisers(title, payment_reference)";
 
 function one<T>(value: T | T[] | null): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
@@ -110,7 +113,7 @@ export default async function AdminDonationsPage({
   const t = await getTranslations("admin");
   const supabase = await createClient();
 
-  const [{ data: pendingData }, { data: approvedData }, { data: regData }, { count: pledgesWaiting }] =
+  const [{ data: pendingData }, { data: approvedData }, { data: regData }, { count: pledgesWaiting }, { data: pageRows }, { data: causeRows }] =
     await Promise.all([
       supabase
         .from("donations")
@@ -141,12 +144,24 @@ export default async function AdminDonationsPage({
         .eq("rail", "sepa")
         .eq("status", "pending")
         .is("instructions_sent_at", null),
+      // Where a pledge can be moved: a published page, or a cause directly.
+      supabase.from("fundraisers").select("id, title, campaign:campaigns(title)").eq("status", "active").not("campaign_id", "is", null).order("title").limit(500),
+      supabase.from("campaigns").select("id, title").eq("is_public", true).order("starts_at", { ascending: false }).limit(50),
     ]);
 
   const pending = (pendingData ?? []) as unknown as DonationRow[];
   const approved = (approvedData ?? []) as unknown as DonationRow[];
   const feeQueue = (regData ?? []) as unknown as RegistrationQueueRow[];
   const results = query ? await searchDonations(query) : [];
+  const destinations: PledgeDestination[] = [
+    ...((causeRows ?? []) as { id: string; title: string }[]).map((cause) => ({ value: `campaign:${cause.id}`, label: t("pledgeMoveCause", { title: cause.title }) })),
+    ...((pageRows ?? []) as unknown as { id: string; title: string; campaign: { title: string } | { title: string }[] | null }[]).map((page) => ({
+      value: `fundraiser:${page.id}`,
+      label: one(page.campaign) ? `${page.title} · ${one(page.campaign)!.title}` : page.title,
+    })),
+  ];
+  /** Where a pledge sits now, in the same form as a destination. */
+  const placeOf = (row: DonationRow) => (row.fundraiser_id ? `fundraiser:${row.fundraiser_id}` : `campaign:${row.campaign_id}`);
 
   // Statement matching is for SEPA pledges only: a pending cash row shares
   // its page's reference and would otherwise claim a real bank credit.
@@ -219,7 +234,7 @@ export default async function AdminDonationsPage({
                   {mode === "search" ? (
                     <span
                       className={
-                        row.status === "refunded"
+                        row.status === "refunded" || row.status === "withdrawn"
                           ? "ml-1 text-[12px] font-semibold text-red-dark"
                           : "ml-1 text-[12px] text-black/50"
                       }
@@ -243,6 +258,16 @@ export default async function AdminDonationsPage({
                   {mode === "pending" && row.rail === "cash" ? (
                     <span className="mt-1 block font-sans">
                       <ConfirmCashButton donationId={row.id} />
+                    </span>
+                  ) : null}
+                  {row.rail === "sepa" && row.status === "pending" ? (
+                    <span className="mt-1 block font-sans">
+                      <PledgeActions donationId={row.id} current={placeOf(row)} destinations={destinations} />
+                    </span>
+                  ) : null}
+                  {row.status === "withdrawn" ? (
+                    <span className="mt-1 block font-sans">
+                      <RestorePledgeButton donationId={row.id} />
                     </span>
                   ) : null}
                   {mode !== "pending" && row.status === "approved" ? (

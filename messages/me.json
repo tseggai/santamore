@@ -705,7 +705,8 @@
       "pending": "na čekanju",
       "approved": "odobreno",
       "declined": "odbijeno",
-      "refunded": "vraćeno"
+      "refunded": "vraćeno",
+      "withdrawn": "povučeno"
     },
     "refund": "Povraćaj",
     "refundReason": "Razlog (ide u javni registar)",
@@ -2033,7 +2034,17 @@
         "reach": "Kontakt"
       }
     },
-    "supportersTabProspects": "Potencijalni"
+    "supportersTabProspects": "Potencijalni",
+    "pledgeMove": "Premjesti",
+    "pledgeMoveTo": "Premjesti na…",
+    "pledgeMoveCause": "Sam cilj: {title}",
+    "pledgeMoveConfirm": "Premjesti",
+    "pledgeMoved": "Premješteno.",
+    "pledgeWithdraw": "Povuci",
+    "pledgeWithdrawConfirm": "Potvrdi povlačenje",
+    "pledgeWithdrawn": "Povučeno.",
+    "pledgeRestore": "Vrati",
+    "pledgeRestored": "Vraćeno."
   },
   "forms": {
     "nameLabel": "Ime i prezime",
@@ -2462,7 +2473,8 @@
       "pending": "čeka uplatu",
       "approved": "primljeno",
       "declined": "odbijeno",
-      "refunded": "vraćeno"
+      "refunded": "vraćeno",
+      "withdrawn": "povučeno"
     },
     "rail": {
       "card": "kartica",

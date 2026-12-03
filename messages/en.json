@@ -705,7 +705,8 @@
       "pending": "pending",
       "approved": "approved",
       "declined": "declined",
-      "refunded": "refunded"
+      "refunded": "refunded",
+      "withdrawn": "withdrawn"
     },
     "refund": "Refund",
     "refundReason": "Reason (goes in the public ledger)",
@@ -2033,7 +2034,17 @@
         "reach": "Contact"
       }
     },
-    "supportersTabProspects": "Prospects"
+    "supportersTabProspects": "Prospects",
+    "pledgeMove": "Move",
+    "pledgeMoveTo": "Move to…",
+    "pledgeMoveCause": "The cause itself: {title}",
+    "pledgeMoveConfirm": "Move",
+    "pledgeMoved": "Moved.",
+    "pledgeWithdraw": "Withdraw",
+    "pledgeWithdrawConfirm": "Confirm withdrawal",
+    "pledgeWithdrawn": "Withdrawn.",
+    "pledgeRestore": "Restore",
+    "pledgeRestored": "Restored."
   },
   "forms": {
     "nameLabel": "Full name",
@@ -2462,7 +2473,8 @@
       "pending": "awaiting transfer",
       "approved": "received",
       "declined": "declined",
-      "refunded": "refunded"
+      "refunded": "refunded",
+      "withdrawn": "withdrawn"
     },
     "rail": {
       "card": "card",
