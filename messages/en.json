@@ -169,6 +169,8 @@
     "perYear": "{amount} a year",
     "goal": "Goal: {amount}",
     "identityTitle": "Your details",
+    "forPageLabel": "Is this for someone's fundraising page?",
+    "forPageNone": "No, for {cause}",
     "nameLabel": "Full name",
     "emailLabel": "Email",
     "messageLabel": "Message on the donor wall (optional, public)",

@@ -91,8 +91,16 @@ export async function loadDonateTarget(request: DonateRequest): Promise<DonateTa
       if (!row) return "none";
     }
     if (!row) return null;
+    // The pages raising for this cause. People who mean to back a runner often start from the cause's own
+    // button; the checkout asks, so the gift is credited where it was meant and nobody moves it by hand later.
+    const { data: cause } = await supabase.from("v_public_campaigns").select("id").eq("slug", row.slug).maybeSingle();
+    const causeId = (cause as { id?: string } | null)?.id;
+    const { data: pageRows } = causeId
+      ? await supabase.from("v_leaderboard").select("slug, title").eq("campaign_id", causeId).order("title", { ascending: true }).limit(200)
+      : { data: null };
     return {
       ...common,
+      pages: ((pageRows ?? []) as { slug: string; title: string }[]).filter((page) => SLUG.test(page.slug)),
       target: {
         kind: "campaign",
         slug: row.slug,

@@ -170,6 +170,8 @@
     "perYear": "{amount} в год",
     "goal": "Цель: {amount}",
     "identityTitle": "Ваши данные",
+    "forPageLabel": "Это для чьей-то страницы сбора?",
+    "forPageNone": "Нет, для «{cause}»",
     "nameLabel": "Имя и фамилия",
     "emailLabel": "Эл. почта",
     "messageLabel": "Сообщение на стене доноров (необязательно, публичное)",

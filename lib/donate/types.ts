@@ -31,6 +31,11 @@ export interface DonateTargetData {
   /** Unlocalized path of the page this checkout belongs to, e.g. "/f/ana". */
   backPath: string | null;
   photoUrl: string | null;
+  /**
+   * A cause's checkout only: the fundraising pages raising for it, so the
+   * donor can say the gift is for one of them. Empty when there are none.
+   */
+  pages?: { slug: string; title: string }[];
 }
 
 /**
