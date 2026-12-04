@@ -87,7 +87,7 @@ describe("messages", () => {
     const me = composeMessage({ ...base, kind: "sponsor", template: "first", lang: "me" });
     expect(me.subject).toBe("Santamore: sponzorstvo");
     expect(me.body.startsWith("Poštovani/a Ana,")).toBe(true);
-    expect(me.body).toContain("Organizujemo Santamore Week, od 7. do 13. decembra");
+    expect(me.body).toContain("Organizujemo Santamore Week, od 6. do 13. decembra");
     expect(me.body).toContain("voljeli bismo da nam se Banka pridruži kao sponzor. Nivoi sponzorstva počinju od €5.000.");
     expect(me.body).toContain("[Sve na jednoj stranici (PDF)](https://santamore.me/s.pdf)\n\n[Nivoi i prijava](https://santamore.me/partneri)");
     expect(me.body.endsWith("Hvala unaprijed,\nMarko\nSantamore")).toBe(true);
