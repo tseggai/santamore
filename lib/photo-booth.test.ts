@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { PHOTO_CODE, boothSettings, cleanPhotoCode, coverCrop, defaultSlogan, generatePhotoCode, wrapLines } from "@/lib/photo-booth";
+import { PHOTO_CODE, balanceTwoLines, boothSettings, cleanPhotoCode, coverCrop, defaultSlogan, generatePhotoCode, wrapLines } from "@/lib/photo-booth";
 
 describe("photo booth", () => {
   it("draws codes that match the stored pattern and do not repeat", () => {
@@ -35,6 +35,14 @@ describe("photo booth", () => {
     expect(wrapLines("I run for Santamore", 120, 2, measure)).toEqual({ lines: ["I run for", "Santamore"], fits: true });
     expect(wrapLines("I run for Santamore", 60, 2, measure).fits).toBe(false);
     expect(wrapLines("Santamoreeeeeeeeee", 100, 2, measure)).toEqual({ lines: ["Santamoreeeeeeeeee"], fits: false });
+  });
+
+  it("sets a slogan on two lines of about the same width", () => {
+    const measure = (line: string) => line.length;
+    expect(balanceTwoLines("I run for Santamore", measure)).toEqual(["I run for", "Santamore"]);
+    expect(balanceTwoLines("Slikam, pijuckam i igram se za Santamore", measure)).toEqual(["Slikam, pijuckam i", "igram se za Santamore"]);
+    expect(balanceTwoLines("Santamore", measure)).toEqual(["Santamore"]);
+    expect(balanceTwoLines("  ", measure)).toEqual([]);
   });
 
   it("cuts a photograph to cover a box from its centre", () => {
