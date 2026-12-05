@@ -49,12 +49,12 @@ export function cleanPhotoCode(value: string): string | null {
 }
 
 /**
- * The frames. Three are named by the logo they carry (the full-colour
- * wordmark on paper, the white wordmark over the picture, the white icon on
- * red); "hat" puts the photograph inside the Santamore hat, and "stack" is a
- * pile of instant prints with the hat on its corner.
+ * The frames. "white" sets the slogan over the picture, "icon" on a red
+ * band at its foot; both lead with the white Santamore icon. "hat" shows the
+ * photograph through the icon itself, and "stack" is a pile of instant
+ * prints with the hat on its corner.
  */
-export const FRAME_DESIGNS = ["colour", "white", "icon", "hat", "stack"] as const;
+export const FRAME_DESIGNS = ["white", "icon", "hat", "stack"] as const;
 export type FrameDesign = (typeof FRAME_DESIGNS)[number];
 
 /** Story (9:16) and post (4:5), in pixels. */
@@ -81,6 +81,26 @@ export function wrapLines(text: string, maxWidth: number, maxLines: number, meas
   }
   if (line) lines.push(line);
   return { lines, fits: lines.length <= maxLines && lines.every((candidate) => measure(candidate) <= maxWidth) };
+}
+
+/**
+ * A slogan on two lines of about the same width: the break between words
+ * that leaves the longer line shortest. A single word stays on one line.
+ */
+export function balanceTwoLines(text: string, measure: (line: string) => number): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return words.length === 1 ? [words[0]!] : [];
+  let best: string[] = [];
+  let bestWidth = Infinity;
+  for (let cut = 1; cut < words.length; cut += 1) {
+    const lines = [words.slice(0, cut).join(" "), words.slice(cut).join(" ")];
+    const width = Math.max(measure(lines[0]!), measure(lines[1]!));
+    if (width < bestWidth) {
+      best = lines;
+      bestWidth = width;
+    }
+  }
+  return best;
 }
 
 /** Where a photograph is cut so it covers a box: the source rectangle, centred. */

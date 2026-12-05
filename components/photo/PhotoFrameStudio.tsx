@@ -18,6 +18,12 @@ function load(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/** A piece of artwork; one that names a fallback uses it when its own file is not there. */
+function loadArt(key: FrameArtKey): Promise<HTMLImageElement> {
+  const art = FRAME_ART[key];
+  return "fallback" in art ? load(art.src).catch(() => load(art.fallback)) : load(art.src);
+}
+
 /** The site's two faces as the browser knows them, read from the variables next/font sets on <html>. */
 async function siteFonts(sample: string): Promise<FrameFonts> {
   const style = getComputedStyle(document.documentElement);
@@ -37,34 +43,29 @@ function DesignIcon({ design }: { design: FrameDesign }) {
   const photo = "#8FAAB5";
   return (
     <svg viewBox="0 0 24 32" aria-hidden="true" className="h-8 w-6">
-      {design === "colour" ? (
-        <>
-          <rect x="1" y="1" width="22" height="30" rx="2.5" fill="#fff" stroke="#C9D6DB" />
-          <path d="M1.5 3.5a2 2 0 0 1 2-2h17a2 2 0 0 1 2 2V21h-21z" fill={photo} />
-          <rect x="6" y="24.2" width="12" height="1.8" rx="0.9" fill="#000" />
-          <rect x="9.5" y="27.4" width="5" height="1.4" rx="0.7" fill="#F35353" />
-        </>
-      ) : design === "white" ? (
+      {design === "white" ? (
         <>
           <rect x="1" y="1" width="22" height="30" rx="2.5" fill={photo} />
-          <path d="M1 18h22v10.5a2.5 2.5 0 0 1-2.500 2.5h-17A2.500 2.500 0 0 1 1 28.500z" fill="#243B44" />
-          <rect x="4" y="22" width="13" height="2" rx="1" fill="#fff" />
-          <rect x="4" y="25.6" width="8" height="1.4" rx="0.7" fill="#fff" opacity="0.7" />
-          <rect x="4" y="4" width="7" height="1.8" rx="0.9" fill="#fff" />
+          <path d="M1 17h22v11.500a2.500 2.500 0 0 1-2.500 2.500h-17A2.500 2.500 0 0 1 1 28.500z" fill="#243B44" />
+          <path d="M4 26.200 6 21.500l2.300-0.400-1.100 4.300z" fill="#fff" />
+          <rect x="10" y="21.200" width="9" height="1.800" rx="0.900" fill="#fff" />
+          <rect x="10" y="24.400" width="7" height="1.800" rx="0.900" fill="#fff" />
         </>
       ) : design === "icon" ? (
         <>
           <rect x="1" y="1" width="22" height="30" rx="2.5" fill={photo} />
-          <path d="M1 22h22v6.500a2.500 2.500 0 0 1-2.500 2.500h-17A2.500 2.500 0 0 1 1 28.500z" fill="#F35353" />
-          <circle cx="5.600" cy="26.500" r="2" fill="#fff" />
-          <rect x="9.500" y="25.600" width="10" height="1.800" rx="0.900" fill="#fff" />
+          <path d="M1 18h22v10.500a2.500 2.500 0 0 1-2.500 2.500h-17A2.500 2.500 0 0 1 1 28.500z" fill="#F35353" />
+          <path d="M4 27 6 22.300l2.300-0.400-1.100 4.300z" fill="#fff" />
+          <rect x="10" y="22" width="9" height="1.800" rx="0.900" fill="#fff" />
+          <rect x="10" y="25.200" width="7" height="1.800" rx="0.900" fill="#fff" />
         </>
       ) : design === "hat" ? (
         <>
           <rect x="1" y="1" width="22" height="30" rx="2.5" fill="#DDEBF0" />
-          <path d="M3.500 14.500 9 6.200l7.200-1.200-3.600 12.800-2.500 0.900z" fill={photo} />
-          <path d="M16.800 3.800l2.700 1.700-3.700 13.200-3.100-0.200z" fill="#fff" stroke="#000" strokeWidth="0.900" strokeLinejoin="round" />
-          <rect x="6" y="24.200" width="12" height="1.800" rx="0.900" fill="#0E3A46" />
+          <path d="M3.500 14.500 9 6.200l6.300-1.100-3.300 11.900-2.200 1.400z" fill={photo} />
+          <path d="M16.600 3.600l2.900 1.800-3.700 13.200-3.300-0.200z" fill={photo} />
+          <path d="M8.700 19.800l1.900 1.300-1.300 1.900-1.900-1.300z" fill={photo} />
+          <rect x="6" y="25.200" width="12" height="1.800" rx="0.900" fill="#0E3A46" />
         </>
       ) : (
         <>
@@ -91,7 +92,7 @@ function ShapeIcon({ shape }: { shape: FrameShape }) {
 
 /**
  * The person's own page for a booth photograph: the picture in a Santamore
- * frame, five designs and two shapes to choose from, then share, save or
+ * frame, four designs and two shapes to choose from, then share, save or
  * delete. The frame is drawn here in the browser, so changing the design is
  * instant and what is shared is exactly what is shown.
  */
@@ -114,7 +115,7 @@ export function PhotoFrameStudio({
 }) {
   const t = useTranslations("photo");
   const locale = useLocale();
-  const [design, setDesign] = useState<FrameDesign>("colour");
+  const [design, setDesign] = useState<FrameDesign>("white");
   const [shape, setShape] = useState<FrameShape>("story");
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "deleted">("loading");
@@ -146,10 +147,10 @@ export function PhotoFrameStudio({
     (async () => {
       try {
         const keys = Object.keys(FRAME_ART) as FrameArtKey[];
-        const [photo, fonts, ...images] = await Promise.all([load(`/api/foto/${code}`), siteFonts(`${slogan} ${eventLine}`), ...keys.map((key) => load(FRAME_ART[key].src))]);
+        const [photo, fonts, ...images] = await Promise.all([load(`/api/foto/${code}`), siteFonts(`${slogan} ${eventLine}`), ...keys.map((key) => loadArt(key))]);
         if (!alive) return;
         assets.current = { photo, art: Object.fromEntries(keys.map((key, index) => [key, images[index]])) as FrameArt, fonts };
-        await render("colour", "story");
+        await render("white", "story");
         if (alive) setState("ready");
       } catch {
         if (alive) setState("missing");
