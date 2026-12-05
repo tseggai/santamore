@@ -240,8 +240,8 @@ export const PROSPECT_SIGNER = "Staša Ceranić";
 
 // Names Santamore Week with its dates: change this once the week has passed.
 const WHO: Record<ProspectLang, string> = {
-  me: "javljam se u ime Santamorea, crnogorske neprofitne organizacije sa sjedištem u Tivtu. Organizujemo Santamore Week, od 7. do 13. decembra: sedmicu društvenih aktivnosti i događaja kroz koje prikupljamo sredstva, od kojih 100% ide u humanitarne svrhe.",
-  en: "I'm writing on behalf of Santamore, a Montenegrin non-profit based in Tivat. We are organizing Santamore Week, taking place from December 7–13 — a week of community activities and events through which we raise funds, 100% of which go to charitable causes.",
+  me: "javljam se u ime Santamorea, crnogorske neprofitne organizacije sa sjedištem u Tivtu. Organizujemo Santamore Week, od 6. do 13. decembra: sedmicu društvenih aktivnosti i događaja kroz koje prikupljamo sredstva, od kojih 100% ide u humanitarne svrhe.",
+  en: "I'm writing on behalf of Santamore, a Montenegrin non-profit based in Tivat. We are organizing Santamore Week, taking place from December 6–13 — a week of community activities and events through which we raise funds, 100% of which go to charitable causes.",
 };
 
 /**

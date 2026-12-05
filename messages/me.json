@@ -169,6 +169,8 @@
     "perYear": "{amount} godišnje",
     "goal": "Cilj: {amount}",
     "identityTitle": "Tvoji podaci",
+    "forPageLabel": "Da li je ovo za nečiju stranicu za prikupljanje?",
+    "forPageNone": "Ne, za {cause}",
     "nameLabel": "Ime i prezime",
     "emailLabel": "E-mail",
     "messageLabel": "Poruka na zidu donatora (opciono, javna)",

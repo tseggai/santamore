@@ -44,6 +44,9 @@ export function DonateFlow({
   onClose?: () => void;
 }) {
   const { target: campaign, suggested, bank, cardRailEnabled, backPath, photoUrl } = data;
+  // On a cause's checkout: the fundraiser's page this gift is for, or "" for the cause itself.
+  const pages = campaign.kind === "campaign" ? (data.pages ?? []) : [];
+  const [forPage, setForPage] = useState("");
   // No real bank account yet: the gift is a pledge, paid once the account opens.
   const pledging = !hasBankDetails(bank);
   const t = useTranslations("donate");
@@ -136,7 +139,9 @@ export function DonateFlow({
       ...values,
       ...(campaign.kind === "fundraiser"
         ? { fundraiserSlug: campaign.slug }
-        : { campaignSlug: campaign.slug }),
+        : forPage
+          ? { fundraiserSlug: forPage }
+          : { campaignSlug: campaign.slug }),
       locale,
       rail: "sepa",
     });
@@ -450,6 +455,21 @@ export function DonateFlow({
 
       {step === 2 ? (
         <div className="mt-5 space-y-3">
+          {pages.length > 0 ? (
+            <div>
+              <label htmlFor="donorForPage" className="text-[14px] font-semibold">
+                {t("forPageLabel")}
+              </label>
+              <select id="donorForPage" value={forPage} onChange={(event) => setForPage(event.target.value)} className={inputClass}>
+                <option value="">{t("forPageNone", { cause: campaign.title })}</option>
+                {pages.map((page) => (
+                  <option key={page.slug} value={page.slug}>
+                    {page.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div>
             <label htmlFor="donorName" className="text-[14px] font-semibold">
               {t("nameLabel")}

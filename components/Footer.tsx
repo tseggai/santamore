@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
+import { FooterDonateLink } from "@/components/FooterDonateLink";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import logoWhite from "@/public/brand/SantamoreLogo-White.png";
 import amex from "@/public/brand/cards/amex.svg";
@@ -84,12 +85,13 @@ export default function Footer() {
           <ul className="mt-3 space-y-1.5">
             {SITE_LINKS.map((item) => (
               <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className="text-[14px] text-mist/90 hover:text-paper hover:underline"
-                >
-                  {t(`site.${item.key}`)}
-                </Link>
+                {item.key === "donate" ? (
+                  <FooterDonateLink className="text-[14px] text-mist/90 hover:text-paper hover:underline">{t(`site.${item.key}`)}</FooterDonateLink>
+                ) : (
+                  <Link href={item.href} className="text-[14px] text-mist/90 hover:text-paper hover:underline">
+                    {t(`site.${item.key}`)}
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
