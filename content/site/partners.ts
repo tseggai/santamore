@@ -34,7 +34,7 @@ export interface PartnersContent {
   tiersHeading: string;
   preferredBadge: string;
   selectTier: string;
-  /** What a report, the entries and the hand-over mean, shown as tips in the perks. */
+  /** What a report, the team page and the hand-over mean, shown as tips in the perks. */
   tips: Record<TipKey, string>;
   tiers: PartnerTier[];
   sponsorsHeading: string;
@@ -71,7 +71,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
     selectTier: "Izaberi ovaj nivo",
     tips: {
       report: "Fotografije sa vašim timom, broj učesnika, medijska pokrivenost, prikupljena sredstva i tačno gdje je novac otišao. Poslato u roku od 30 dana, bez traženja.",
-      team: "Prijave uključuju mjesto za tim zaposlenih na timskoj stranici: vaši ljudi prikupljaju pod vašim imenom.",
+      team: "Vaši ljudi prikupljaju pod vašim imenom, na svojoj timskoj stranici. Na trke se prijavljuju kod organizatora; mjesta na našim događajima sa sjedenjem rezervišu se uz prilog.",
       handover: "Upoznajete ljude do kojih je vaš novac stigao. Ništa što napišemo ne vrijedi više od toga.",
     },
     tiers: [
@@ -83,7 +83,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Imenovan na svakoj stranici događaja i na mrežama kao sponzor",
           "Premium brending na svim materijalima događaja u godini",
-          "Vrijeme na bini i [[team|20 prijava]] na svakom događaju",
+          "Vrijeme na bini na svakom događaju i [[team|timska stranica]] za vaše ljude",
           "[[report|Izvještaj]] o svakoj kampanji i [[handover|poziv na svaku primopredaju]]",
         ],
         preferred: true,
@@ -96,7 +96,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Imenovan na svakoj stranici događaja na sajtu kao sponzor",
           "Logo na materijalima jednog velikog događaja u godini",
-          "Vrijeme na bini i [[team|20 prijava]] na jednom velikom događaju u godini",
+          "Vrijeme na bini na jednom velikom događaju u godini i [[team|timska stranica]] za vaše ljude",
           "[[report|Izvještaj]] o svakoj kampanji u godini",
         ],
       },
@@ -108,7 +108,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Imenovan na stranici jednog velikog događaja kao sponzor",
           "Logo na materijalima jednog velikog događaja u godini",
-          "[[team|20 prijava]] na jednom velikom događaju u godini",
+          "[[team|Timska stranica]] na kojoj vaši ljudi prikupljaju pod vašim imenom",
           "[[report|Izvještaj]] o svakoj kampanji u godini",
         ],
       },
@@ -120,7 +120,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Imenovan na stranici jednog događaja na sajtu kao sponzor",
           "Logo na materijalima jednog velikog događaja u godini",
-          "[[team|10 prijava]] na jednom velikom događaju u godini",
+          "[[team|Timska stranica]] na kojoj vaši ljudi prikupljaju pod vašim imenom",
           "[[report|Izvještaj]] o svakoj kampanji u godini",
         ],
       },
@@ -132,7 +132,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Imenovan na stranici jednog događaja na sajtu kao sponzor",
           "Logo na materijalima jednog velikog događaja u godini",
-          "[[team|5 prijava]] na jednom velikom događaju u godini",
+          "[[team|Timska stranica]] na kojoj vaši ljudi prikupljaju pod vašim imenom",
           "[[report|Izvještaj]] o jednom događaju u godini",
         ],
       },
@@ -144,7 +144,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Vrednujemo i knjižimo tačno kao gotovinu",
           "Priznanje na nivou kojem vrijednost odgovara",
-          "Ime, logo i prijave srazmjerno novčanoj vrijednosti",
+          "Ime i logo srazmjerno novčanoj vrijednosti",
           "[[report|Izvještaj]] srazmjerno novčanoj vrijednosti",
         ],
       },
@@ -180,7 +180,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
     selectTier: "Select this tier",
     tips: {
       report: "Photos with your team, participant numbers, media coverage, funds raised, and exactly where the money went. Sent within 30 days, unprompted.",
-      team: "Entries include a slot for an employee team on a team page: your people fundraising under your name.",
+      team: "Your people fundraise under your name, on their own team page. They enter races with the organiser; places at our seated events are reserved by contribution.",
       handover: "You meet the people your money reached. Nothing we write is worth more than that.",
     },
     tiers: [
@@ -192,7 +192,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Named on every event page and social media as the sponsor",
           "Premium branding on every event material of the year",
-          "Stage time and [[team|20 entries]] at every event",
+          "Stage time at every event, and a [[team|team page]] for your people",
           "A [[report|report]] on every campaign and an [[handover|invite to every hand-over]]",
         ],
         preferred: true,
@@ -205,7 +205,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Named on every event page of the site as a sponsor",
           "Logo on materials of one major event of the year",
-          "Stage time and [[team|20 entries]] at one major event of the year",
+          "Stage time at one major event of the year, and a [[team|team page]] for your people",
           "A [[report|report]] on every campaign of the year",
         ],
       },
@@ -217,7 +217,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Named on one major event page as a sponsor",
           "Logo on materials of one major event of the year",
-          "[[team|20 entries]] at one major event of the year",
+          "A [[team|team page]] where your people fundraise under your name",
           "A [[report|report]] on every campaign of the year",
         ],
       },
@@ -229,7 +229,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Named on one event page of the site as a sponsor",
           "Logo on materials of one major event of the year",
-          "[[team|10 entries]] at one major event of the year",
+          "A [[team|team page]] where your people fundraise under your name",
           "A [[report|report]] on every campaign of the year",
         ],
       },
@@ -241,7 +241,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Named on one event page of the site as a sponsor",
           "Logo on materials of one major event of the year",
-          "[[team|5 entries]] at one major event of the year",
+          "A [[team|team page]] where your people fundraise under your name",
           "A [[report|report]] on one event of the year",
         ],
       },
@@ -253,7 +253,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Valued and booked exactly like cash",
           "Credited at the tier the value matches",
-          "Name, logo and entries commensurate with the cash value",
+          "Name and logo commensurate with the cash value",
           "A [[report|report]] commensurate with the cash value",
         ],
       },
@@ -289,7 +289,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
     selectTier: "Выбрать этот уровень",
     tips: {
       report: "Фотографии с вашей командой, число участников, освещение в СМИ, собранные средства и точно, куда ушли деньги. Отправляется в течение 30 дней, без запроса.",
-      team: "Регистрации включают место для команды сотрудников на командной странице: ваши люди собирают средства под вашим именем.",
+      team: "Ваши люди собирают средства под вашим именем на своей командной странице. На забеги они регистрируются у организатора; места на наших событиях с рассадкой бронируются за взнос.",
       handover: "Вы встречаетесь с людьми, до которых дошли ваши деньги. Ничто из написанного нами не стоит больше.",
     },
     tiers: [
@@ -301,7 +301,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Назван на каждой странице события и в соцсетях как спонсор",
           "Премиальный брендинг на всех материалах событий года",
-          "Время на сцене и [[team|20 регистраций]] на каждом событии",
+          "Время на сцене на каждом событии и [[team|командная страница]] для ваших людей",
           "[[report|Отчёт]] о каждой кампании и [[handover|приглашение на каждую передачу]]",
         ],
         preferred: true,
@@ -314,7 +314,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Назван на каждой странице события на сайте как спонсор",
           "Логотип на материалах одного крупного события года",
-          "Время на сцене и [[team|20 регистраций]] на одном крупном событии года",
+          "Время на сцене на одном крупном событии года и [[team|командная страница]] для ваших людей",
           "[[report|Отчёт]] о каждой кампании года",
         ],
       },
@@ -326,7 +326,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Назван на странице одного крупного события как спонсор",
           "Логотип на материалах одного крупного события года",
-          "[[team|20 регистраций]] на одном крупном событии года",
+          "[[team|Командная страница]], где ваши люди собирают средства под вашим именем",
           "[[report|Отчёт]] о каждой кампании года",
         ],
       },
@@ -338,7 +338,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Назван на странице одного события на сайте как спонсор",
           "Логотип на материалах одного крупного события года",
-          "[[team|10 регистраций]] на одном крупном событии года",
+          "[[team|Командная страница]], где ваши люди собирают средства под вашим именем",
           "[[report|Отчёт]] о каждой кампании года",
         ],
       },
@@ -350,7 +350,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Назван на странице одного события на сайте как спонсор",
           "Логотип на материалах одного крупного события года",
-          "[[team|5 регистраций]] на одном крупном событии года",
+          "[[team|Командная страница]], где ваши люди собирают средства под вашим именем",
           "[[report|Отчёт]] об одном событии года",
         ],
       },
@@ -362,7 +362,7 @@ export const partnersContent: Record<Locale, PartnersContent> = {
         perks: [
           "Оцениваем и учитываем точно так же, как деньги",
           "Указываем на уровне, которому соответствует стоимость",
-          "Имя, логотип и регистрации соразмерно денежной стоимости",
+          "Имя и логотип соразмерно денежной стоимости",
           "[[report|Отчёт]] соразмерно денежной стоимости",
         ],
       },
