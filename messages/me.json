@@ -842,7 +842,6 @@
     "boothSaved": "Sačuvano",
     "boothSaveFailed": "Čuvanje nije uspjelo. Pokušajte ponovo.",
     "boothTakeTitle": "Sljedeća fotografija",
-    "boothMinor": "Dijete: ova fotografija ne ide u javnu galeriju",
     "boothTake": "Fotografiši",
     "boothSending": "Šaljem…",
     "boothScanTitle": "Skenirajte i preuzmite fotografiju",
@@ -2709,7 +2708,6 @@
     "design": {
       "white": "Bijeli",
       "icon": "Crveni",
-      "hat": "Kapa",
       "stack": "Fotografije"
     },
     "shapeLabel": "Format",
@@ -2717,9 +2715,12 @@
       "story": "Priča",
       "post": "Objava"
     },
-    "share": "Podijeli",
     "download": "Sačuvaj fotografiju",
-    "shareUnavailable": "Ovaj pregledač ne može direktno podijeliti fotografiju. Sačuvajte je, pa je objavite iz galerije.",
+    "post": "Objavi",
+    "captionLabel": "Opis",
+    "captionHint": "Kopira se kad dodirnete Objavi. Nalijepite ga u opis na Instagramu.",
+    "caption": "{slogan} 🎅 {event}, uz @santamoreofficial #Santamore",
+    "shareUnavailable": "Ovaj pregledač ne može proslijediti fotografiju Instagramu. Sačuvajte je, pa je objavite iz Instagrama.",
     "frameAlt": "Vaša fotografija u Santamore okviru: {slogan}, {event}",
     "delete": "Obriši moju fotografiju",
     "deleteTitle": "Obriši moju fotografiju",

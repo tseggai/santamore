@@ -18,12 +18,6 @@ function load(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** A piece of artwork; one that names a fallback uses it when its own file is not there. */
-function loadArt(key: FrameArtKey): Promise<HTMLImageElement> {
-  const art = FRAME_ART[key];
-  return "fallback" in art ? load(art.src).catch(() => load(art.fallback)) : load(art.src);
-}
-
 /** The site's two faces as the browser knows them, read from the variables next/font sets on <html>. */
 async function siteFonts(sample: string): Promise<FrameFonts> {
   const style = getComputedStyle(document.documentElement);
@@ -42,7 +36,7 @@ async function siteFonts(sample: string): Promise<FrameFonts> {
 function DesignIcon({ design }: { design: FrameDesign }) {
   const photo = "#8FAAB5";
   return (
-    <svg viewBox="0 0 24 32" aria-hidden="true" className="h-8 w-6">
+    <svg viewBox="0 0 24 32" aria-hidden="true" className="h-12 w-9">
       {design === "white" ? (
         <>
           <rect x="1" y="1" width="22" height="30" rx="2.5" fill={photo} />
@@ -59,14 +53,6 @@ function DesignIcon({ design }: { design: FrameDesign }) {
           <rect x="10" y="22" width="9" height="1.800" rx="0.900" fill="#fff" />
           <rect x="10" y="25.200" width="7" height="1.800" rx="0.900" fill="#fff" />
         </>
-      ) : design === "hat" ? (
-        <>
-          <rect x="1" y="1" width="22" height="30" rx="2.5" fill="#DDEBF0" />
-          <path d="M3.500 14.500 9 6.200l6.300-1.100-3.300 11.900-2.200 1.400z" fill={photo} />
-          <path d="M16.600 3.600l2.900 1.800-3.700 13.200-3.300-0.200z" fill={photo} />
-          <path d="M8.700 19.800l1.900 1.300-1.300 1.900-1.900-1.300z" fill={photo} />
-          <rect x="6" y="25.200" width="12" height="1.800" rx="0.900" fill="#0E3A46" />
-        </>
       ) : (
         <>
           <rect x="1" y="1" width="22" height="30" rx="2.5" fill="#0E3A46" />
@@ -81,20 +67,45 @@ function DesignIcon({ design }: { design: FrameDesign }) {
   );
 }
 
-/** A story is tall, a post is squarer: the outline says which. */
+/** A post is squarer, a story is tall: the outline says which. */
 function ShapeIcon({ shape }: { shape: FrameShape }) {
   return (
-    <svg viewBox="0 0 24 32" aria-hidden="true" className="h-8 w-6" fill="none" stroke="currentColor" strokeWidth="1.8">
+    <svg viewBox="0 0 24 32" aria-hidden="true" className="h-12 w-9" fill="none" stroke="currentColor" strokeWidth="1.6">
       {shape === "story" ? <rect x="5.500" y="2" width="13" height="28" rx="2.500" /> : <rect x="3" y="7" width="18" height="20" rx="2.500" />}
+    </svg>
+  );
+}
+
+/** The Instagram glyph, drawn plainly: a rounded square, a lens, a dot. */
+function InstagramIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4.200" />
+      <circle cx="17.300" cy="6.700" r="0.600" fill="currentColor" />
+    </svg>
+  );
+}
+
+function SaveIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14" />
     </svg>
   );
 }
 
 /**
  * The person's own page for a booth photograph: the picture in a Santamore
- * frame, four designs and two shapes to choose from, then share, save or
+ * frame, three designs and two shapes to choose from, then post, save or
  * delete. The frame is drawn here in the browser, so changing the design is
- * instant and what is shared is exactly what is shown.
+ * instant and what is posted is exactly what is shown.
+ *
+ * A web page cannot open Instagram or write its caption. Post hands the
+ * picture to the phone's share sheet, where Instagram is, and copies the
+ * caption so it can be pasted there. Save does the same on a phone, because
+ * the sheet's "Save Image" is the only way into the photo library; elsewhere
+ * it downloads the file.
  */
 export function PhotoFrameStudio({
   code,
@@ -103,6 +114,7 @@ export function PhotoFrameStudio({
   eventName,
   eventHref,
   inGallery,
+  defaultCaption,
 }: {
   code: string;
   slogan: string;
@@ -112,16 +124,19 @@ export function PhotoFrameStudio({
   eventHref: string | null;
   /** The photograph is in the event's public gallery: the delete box says so. */
   inGallery: boolean;
+  /** What the caption starts as: the slogan, the event and our handle. The person may change it. */
+  defaultCaption: string;
 }) {
   const t = useTranslations("photo");
   const locale = useLocale();
   const [design, setDesign] = useState<FrameDesign>("white");
-  const [shape, setShape] = useState<FrameShape>("story");
+  const [shape, setShape] = useState<FrameShape>("post");
   const [url, setUrl] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "deleted">("loading");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [caption, setCaption] = useState(defaultCaption);
   const assets = useRef<{ photo: HTMLImageElement; art: FrameArt; fonts: FrameFonts } | null>(null);
   const blob = useRef<Blob | null>(null);
 
@@ -147,10 +162,10 @@ export function PhotoFrameStudio({
     (async () => {
       try {
         const keys = Object.keys(FRAME_ART) as FrameArtKey[];
-        const [photo, fonts, ...images] = await Promise.all([load(`/api/foto/${code}`), siteFonts(`${slogan} ${eventLine}`), ...keys.map((key) => loadArt(key))]);
+        const [photo, fonts, ...images] = await Promise.all([load(`/api/foto/${code}`), siteFonts(`${slogan} ${eventLine}`), ...keys.map((key) => load(FRAME_ART[key].src))]);
         if (!alive) return;
         assets.current = { photo, art: Object.fromEntries(keys.map((key, index) => [key, images[index]])) as FrameArt, fonts };
-        await render("white", "story");
+        await render("white", "post");
         if (alive) setState("ready");
       } catch {
         if (alive) setState("missing");
@@ -170,20 +185,39 @@ export function PhotoFrameStudio({
 
   const fileName = `santamore-${code.toLowerCase()}-${shape}.jpg`;
 
-  const share = async () => {
-    const picture = blob.current;
-    if (!picture) return;
-    const file = new File([picture], fileName, { type: "image/jpeg" });
-    try {
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: eventName, text: slogan });
-        return;
-      }
-    } catch (error) {
+  const pictureFile = () => (blob.current ? new File([blob.current], fileName, { type: "image/jpeg" }) : null);
+  const canHandOver = (file: File) => typeof navigator.share === "function" && Boolean(navigator.canShare?.({ files: [file] }));
+  const handOver = (file: File) =>
+    navigator.share({ files: [file] }).catch((error: unknown) => {
       // Closing the share sheet is not a failure.
-      if ((error as DOMException)?.name === "AbortError") return;
+      if ((error as DOMException)?.name !== "AbortError") setNote(t("shareUnavailable"));
+    });
+
+  // Both calls are made in the tap itself: a browser refuses the clipboard and the share sheet once the tap has passed.
+  const post = () => {
+    const file = pictureFile();
+    if (!file) return;
+    setNote(null);
+    void navigator.clipboard?.writeText(caption).catch(() => undefined);
+    if (canHandOver(file)) void handOver(file);
+    else setNote(t("shareUnavailable"));
+  };
+
+  const save = () => {
+    const file = pictureFile();
+    if (!file || !url) return;
+    setNote(null);
+    // On a phone a download lands in Files; the share sheet's "Save Image" puts it in the photo library.
+    if (navigator.maxTouchPoints > 0 && canHandOver(file)) {
+      void handOver(file);
+      return;
     }
-    setNote(t("shareUnavailable"));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   };
 
   const remove = async () => {
@@ -218,7 +252,7 @@ export function PhotoFrameStudio({
 
   const size = FRAME_SHAPES[shape];
   const pick = (active: boolean) =>
-    `flex h-12 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${active ? "bg-mist-2 text-sea outline outline-2 -outline-offset-2 outline-sea" : "bg-mist text-black/55 hover:bg-mist-2"}`;
+    `flex h-16 w-[3.25rem] shrink-0 items-center justify-center rounded-lg transition-colors ${active ? "bg-mist-2 text-sea outline outline-2 -outline-offset-2 outline-sea" : "bg-mist text-black/55 hover:bg-mist-2"}`;
 
   return (
     <div>
@@ -228,22 +262,21 @@ export function PhotoFrameStudio({
             // eslint-disable-next-line @next/next/no-img-element -- a blob drawn in this browser; an <img> so a long press saves it
             <img src={url} alt={t("frameAlt", { slogan, event: eventName })} width={size.width} height={size.height} className="h-auto max-h-[70vh] w-auto max-w-full rounded-lg" />
           ) : (
-            <div aria-busy className="aspect-[9/16] w-full max-w-[20rem] animate-pulse rounded-lg bg-mist-2 motion-reduce:animate-none" />
+            <div aria-busy className="aspect-[4/5] w-full max-w-[24rem] animate-pulse rounded-lg bg-mist-2 motion-reduce:animate-none" />
           )}
         </div>
 
         <div>
-          {/* frames, then shapes, on one line: each button shows what it gives */}
-          <div className="flex items-center gap-1.5">
-            <div role="group" aria-label={t("designLabel")} className="flex gap-1.5">
+          {/* frames on the left, shapes on the right: each button shows what it gives */}
+          <div className="flex items-center justify-between gap-3">
+            <div role="group" aria-label={t("designLabel")} className="flex gap-2">
               {FRAME_DESIGNS.map((key) => (
                 <button key={key} type="button" aria-pressed={design === key} aria-label={t(`design.${key}`)} title={t(`design.${key}`)} onClick={() => choose(key, shape)} className={pick(design === key)}>
                   <DesignIcon design={key} />
                 </button>
               ))}
             </div>
-            <span aria-hidden className="mx-1.5 h-10 w-0.5 shrink-0 rounded-full bg-black/45" />
-            <div role="group" aria-label={t("shapeLabel")} className="flex gap-1.5">
+            <div role="group" aria-label={t("shapeLabel")} className="flex gap-2">
               {(Object.keys(FRAME_SHAPES) as FrameShape[]).map((key) => (
                 <button key={key} type="button" aria-pressed={shape === key} aria-label={t(`shape.${key}`)} title={t(`shape.${key}`)} onClick={() => choose(design, key)} className={pick(shape === key)}>
                   <ShapeIcon shape={key} />
@@ -252,15 +285,28 @@ export function PhotoFrameStudio({
             </div>
           </div>
 
-          <div className="mt-5 flex flex-col gap-2">
-            <button type="button" disabled={!url} onClick={() => void share()} className="rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
-              {t("share")}
+          <div className="mt-5">
+            <label htmlFor="photoCaption" className="text-[14px] font-semibold">{t("captionLabel")}</label>
+            <textarea
+              id="photoCaption"
+              rows={3}
+              maxLength={600}
+              value={caption}
+              onChange={(event) => setCaption(event.target.value)}
+              aria-describedby="photoCaptionHint"
+              className="mt-1 w-full rounded-lg border-[1.5px] border-line bg-paper px-3.5 py-3 text-[16px] leading-snug outline-none focus:border-sea"
+            />
+            <p id="photoCaptionHint" className="mt-1 text-[14px] leading-relaxed text-black/60">{t("captionHint")}</p>
+          </div>
+
+          <div className="mt-4 grid grid-cols-[4fr_1fr] gap-2">
+            <button type="button" disabled={!url} onClick={post} className="flex h-14 items-center justify-center gap-2.5 rounded-lg bg-red px-6 text-[17px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
+              <InstagramIcon />
+              {t("post")}
             </button>
-            {url ? (
-              <a href={url} download={fileName} className="rounded-lg bg-mist px-6 py-3.5 text-center text-[16px] font-semibold transition-colors hover:bg-mist-2">
-                {t("download")}
-              </a>
-            ) : null}
+            <button type="button" disabled={!url} onClick={save} aria-label={t("download")} title={t("download")} className="flex h-14 items-center justify-center rounded-lg bg-mist transition-colors hover:bg-mist-2 disabled:opacity-60">
+              <SaveIcon />
+            </button>
           </div>
           {note ? <p role="status" className="mt-3 text-[14px] leading-relaxed text-black/70">{note}</p> : null}
 

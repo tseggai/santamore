@@ -843,7 +843,6 @@
     "boothSaved": "Сохранено",
     "boothSaveFailed": "Не удалось сохранить. Попробуйте ещё раз.",
     "boothTakeTitle": "Следующее фото",
-    "boothMinor": "Ребёнок: это фото не попадёт в общую галерею",
     "boothTake": "Сделать фото",
     "boothSending": "Отправляю…",
     "boothScanTitle": "Отсканируйте и получите фото",
@@ -2710,7 +2709,6 @@
     "design": {
       "white": "Белая",
       "icon": "Красная",
-      "hat": "Шапка",
       "stack": "Снимки"
     },
     "shapeLabel": "Формат",
@@ -2718,9 +2716,12 @@
       "story": "История",
       "post": "Пост"
     },
-    "share": "Поделиться",
     "download": "Сохранить фото",
-    "shareUnavailable": "Этот браузер не умеет делиться фото напрямую. Сохраните его и опубликуйте из галереи.",
+    "post": "Опубликовать",
+    "captionLabel": "Подпись",
+    "captionHint": "Копируется при нажатии «Опубликовать». Вставьте её в подпись в Instagram.",
+    "caption": "{slogan} 🎅 {event} вместе с @santamoreofficial #Santamore",
+    "shareUnavailable": "Этот браузер не умеет передавать фото в Instagram. Сохраните его и опубликуйте из Instagram.",
     "frameAlt": "Ваше фото в рамке Santamore: {slogan}, {event}",
     "delete": "Удалить моё фото",
     "deleteTitle": "Удалить моё фото",

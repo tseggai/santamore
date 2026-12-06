@@ -842,7 +842,6 @@
     "boothSaved": "Saved",
     "boothSaveFailed": "Could not save. Try again.",
     "boothTakeTitle": "Next photo",
-    "boothMinor": "A child: keep this photo out of the public gallery",
     "boothTake": "Take a photo",
     "boothSending": "Sending…",
     "boothScanTitle": "Scan to get your photo",
@@ -2709,7 +2708,6 @@
     "design": {
       "white": "White",
       "icon": "Red",
-      "hat": "Hat",
       "stack": "Prints"
     },
     "shapeLabel": "Shape",
@@ -2717,9 +2715,12 @@
       "story": "Story",
       "post": "Post"
     },
-    "share": "Share",
     "download": "Save the photo",
-    "shareUnavailable": "This browser can't share a photo directly. Save it, then post it from your gallery.",
+    "post": "Post",
+    "captionLabel": "Caption",
+    "captionHint": "Copied when you tap Post. Paste it into your Instagram caption.",
+    "caption": "{slogan} 🎅 {event} with @santamoreofficial #Santamore",
+    "shareUnavailable": "This browser can't hand a photo to Instagram. Save it, then post it from Instagram.",
     "frameAlt": "Your photo in a Santamore frame: {slogan}, {event}",
     "delete": "Delete my photo",
     "deleteTitle": "Delete my photo",

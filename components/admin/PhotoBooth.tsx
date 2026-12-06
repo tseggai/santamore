@@ -65,7 +65,6 @@ export function PhotoBooth({
   const [sloganKey, setSloganKey] = useState<SloganChoice>(settings.sloganKey);
   const [sloganText, setSloganText] = useState(settings.sloganText ?? "");
   const [saving, setSaving] = useState<"idle" | "busy" | "saved" | "error">("idle");
-  const [isMinor, setIsMinor] = useState(false);
   const [state, setState] = useState<"idle" | "busy">("idle");
   const [error, setError] = useState<string | null>(null);
   /** The photograph whose code is on screen: the one just taken, or one reopened from the list. */
@@ -110,10 +109,9 @@ export function PhotoBooth({
       const path = `${selectedId}/${crypto.randomUUID()}.jpg`;
       const { error: uploadError } = await createClient().storage.from(PHOTO_BUCKET).upload(path, picture, { contentType: "image/jpeg" });
       if (uploadError) throw uploadError;
-      const result = await recordEventPhoto({ eventId: selectedId, path, isMinor });
+      const result = await recordEventPhoto({ eventId: selectedId, path });
       if (!result.ok || !result.code || !result.id) throw new Error(result.error ?? "server");
       setShown({ id: result.id, code: result.code, opened: false });
-      setIsMinor(false);
       router.refresh();
     } catch (cause) {
       const why = describeUploadError(cause);
@@ -222,10 +220,6 @@ export function PhotoBooth({
           ) : (
             <section className="rounded-lg bg-mist px-4 py-4">
               <p className="text-[14px] font-semibold">{t("boothTakeTitle")}</p>
-              <label className="mt-3 flex items-start gap-2.5 text-[15.5px]">
-                <input type="checkbox" checked={isMinor} onChange={(e) => setIsMinor(e.target.checked)} className="mt-0.5 h-5 w-5 accent-sea" />
-                <span>{t("boothMinor")}</span>
-              </label>
               <input
                 ref={camera}
                 type="file"
@@ -243,7 +237,7 @@ export function PhotoBooth({
                 type="button"
                 disabled={state === "busy"}
                 onClick={() => camera.current?.click()}
-                className="mt-4 w-full rounded-lg bg-red px-6 py-4 text-[17px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60"
+                className="mt-3 w-full rounded-lg bg-red px-6 py-4 text-[17px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60"
               >
                 {state === "busy" ? t("boothSending") : t("boothTake")}
               </button>
