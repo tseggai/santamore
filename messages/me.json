@@ -2717,8 +2717,6 @@
     },
     "download": "Sačuvaj fotografiju",
     "post": "Objavi",
-    "captionLabel": "Opis",
-    "captionHint": "Kopira se kad dodirnete Objavi. Nalijepite ga u opis na Instagramu.",
     "caption": "{slogan} 🎅 {event}, uz @santamoreofficial #Santamore",
     "shareUnavailable": "Ovaj pregledač ne može proslijediti fotografiju Instagramu. Sačuvajte je, pa je objavite iz Instagrama.",
     "frameAlt": "Vaša fotografija u Santamore okviru: {slogan}, {event}",

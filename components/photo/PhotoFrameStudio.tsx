@@ -124,7 +124,7 @@ export function PhotoFrameStudio({
   eventHref: string | null;
   /** The photograph is in the event's public gallery: the delete box says so. */
   inGallery: boolean;
-  /** What the caption starts as: the slogan, the event and our handle. The person may change it. */
+  /** The caption copied on Post, ready to paste in Instagram: the slogan, the event and our handle. */
   defaultCaption: string;
 }) {
   const t = useTranslations("photo");
@@ -136,7 +136,6 @@ export function PhotoFrameStudio({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [caption, setCaption] = useState(defaultCaption);
   const assets = useRef<{ photo: HTMLImageElement; art: FrameArt; fonts: FrameFonts } | null>(null);
   const blob = useRef<Blob | null>(null);
 
@@ -198,7 +197,7 @@ export function PhotoFrameStudio({
     const file = pictureFile();
     if (!file) return;
     setNote(null);
-    void navigator.clipboard?.writeText(caption).catch(() => undefined);
+    void navigator.clipboard?.writeText(defaultCaption).catch(() => undefined);
     if (canHandOver(file)) void handOver(file);
     else setNote(t("shareUnavailable"));
   };
@@ -285,21 +284,7 @@ export function PhotoFrameStudio({
             </div>
           </div>
 
-          <div className="mt-5">
-            <label htmlFor="photoCaption" className="text-[14px] font-semibold">{t("captionLabel")}</label>
-            <textarea
-              id="photoCaption"
-              rows={3}
-              maxLength={600}
-              value={caption}
-              onChange={(event) => setCaption(event.target.value)}
-              aria-describedby="photoCaptionHint"
-              className="mt-1 w-full rounded-lg border-[1.5px] border-line bg-paper px-3.5 py-3 text-[16px] leading-snug outline-none focus:border-sea"
-            />
-            <p id="photoCaptionHint" className="mt-1 text-[14px] leading-relaxed text-black/60">{t("captionHint")}</p>
-          </div>
-
-          <div className="mt-4 grid grid-cols-[4fr_1fr] gap-2">
+          <div className="mt-5 grid grid-cols-[4fr_1fr] gap-2">
             <button type="button" disabled={!url} onClick={post} className="flex h-14 items-center justify-center gap-2.5 rounded-lg bg-red px-6 text-[17px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
               <InstagramIcon />
               {t("post")}
