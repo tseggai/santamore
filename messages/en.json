@@ -2718,6 +2718,7 @@
     "download": "Save the photo",
     "post": "Post",
     "caption": "{slogan} 🎅 {event} with @santamoreofficial #Santamore",
+    "captionCopied": "Caption copied. Paste it in Instagram.",
     "shareUnavailable": "This browser can't hand a photo to Instagram. Save it, then post it from Instagram.",
     "frameAlt": "Your photo in a Santamore frame: {slogan}, {event}",
     "delete": "Delete my photo",

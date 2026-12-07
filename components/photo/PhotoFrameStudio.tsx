@@ -136,6 +136,8 @@ export function PhotoFrameStudio({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  /** "Caption copied": shown at the top of the screen, where the share sheet does not cover it. */
+  const [copied, setCopied] = useState(false);
   const assets = useRef<{ photo: HTMLImageElement; art: FrameArt; fonts: FrameFonts } | null>(null);
   const blob = useRef<Blob | null>(null);
 
@@ -197,7 +199,10 @@ export function PhotoFrameStudio({
     const file = pictureFile();
     if (!file) return;
     setNote(null);
-    void navigator.clipboard?.writeText(defaultCaption).catch(() => undefined);
+    navigator.clipboard?.writeText(defaultCaption).then(
+      () => setCopied(true),
+      () => undefined,
+    );
     if (canHandOver(file)) void handOver(file);
     else setNote(t("shareUnavailable"));
   };
@@ -218,6 +223,13 @@ export function PhotoFrameStudio({
     link.click();
     link.remove();
   };
+
+  // The notice stays long enough to be read beside the share sheet, then goes.
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 9000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
   const remove = async () => {
     setBusy(true);
@@ -255,6 +267,11 @@ export function PhotoFrameStudio({
 
   return (
     <div>
+      {copied ? (
+        <p role="status" className="fixed inset-x-4 top-4 z-50 mx-auto max-w-sm rounded-lg bg-ink px-4 py-3 text-center text-[15.5px] font-semibold leading-snug text-paper">
+          {t("captionCopied")}
+        </p>
+      ) : null}
       <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,19rem)] sm:items-start">
         <div className="flex justify-center rounded-lg bg-mist p-3">
           {url ? (

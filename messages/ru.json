@@ -2719,6 +2719,7 @@
     "download": "Сохранить фото",
     "post": "Опубликовать",
     "caption": "{slogan} 🎅 {event} вместе с @santamoreofficial #Santamore",
+    "captionCopied": "Подпись скопирована. Вставьте её в Instagram.",
     "shareUnavailable": "Этот браузер не умеет передавать фото в Instagram. Сохраните его и опубликуйте из Instagram.",
     "frameAlt": "Ваше фото в рамке Santamore: {slogan}, {event}",
     "delete": "Удалить моё фото",

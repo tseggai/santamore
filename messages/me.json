@@ -2718,6 +2718,7 @@
     "download": "Sačuvaj fotografiju",
     "post": "Objavi",
     "caption": "{slogan} 🎅 {event}, uz @santamoreofficial #Santamore",
+    "captionCopied": "Opis je kopiran. Nalijepite ga na Instagramu.",
     "shareUnavailable": "Ovaj pregledač ne može proslijediti fotografiju Instagramu. Sačuvajte je, pa je objavite iz Instagrama.",
     "frameAlt": "Vaša fotografija u Santamore okviru: {slogan}, {event}",
     "delete": "Obriši moju fotografiju",
