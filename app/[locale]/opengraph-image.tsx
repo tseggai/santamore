@@ -1,9 +1,8 @@
 import { ImageResponse } from "next/og";
 import { hasLocale } from "next-intl";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
+import { ogClient, siteSharePhoto } from "@/lib/og-card";
 import { OG_DISPLAY_FAMILY, OG_FONT_FAMILY, ogFonts } from "@/lib/og-fonts";
-import { galleryImageUrl } from "@/lib/storage";
 import { routing, type Locale } from "@/i18n/routing";
 
 export const size = { width: 1200, height: 630 };
@@ -17,32 +16,17 @@ const TAGLINE: Record<Locale, string> = {
 };
 
 /**
- * The share card for every page that has no card of its own (fundraiser
- * pages and the ledger draw theirs beside their routes): the share picture
- * chosen in Settings → Photos, then the home page photo, then the brand
- * alone. Read through public_setting with the anon key, so it never
- * touches a session.
+ * The share card for the landing page and every page with no picture of
+ * its own (events, causes, news, fundraiser pages and the ledger draw
+ * theirs beside their routes): the share picture chosen in Settings →
+ * Photos, then the home page photo, then the brand alone. Read through
+ * public_setting with the anon key, so it never touches a session.
  */
 export default async function OpengraphImage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: rawLocale } = await params;
   const locale: Locale = hasLocale(routing.locales, rawLocale) ? rawLocale : routing.defaultLocale;
 
-  let photo: string | null = null;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (url && anonKey) {
-    try {
-      const supabase = createSupabaseClient(url, anonKey);
-      const [share, home] = await Promise.all([
-        supabase.rpc("public_setting", { p_key: "share_photo" }),
-        supabase.rpc("public_setting", { p_key: "home_photo" }),
-      ]);
-      const path = [share.data, home.data].find((value) => typeof value === "string" && value.length > 0) as string | undefined;
-      photo = galleryImageUrl(path ?? null);
-    } catch {
-      // brand-only card
-    }
-  }
+  const photo = await siteSharePhoto(ogClient());
 
   const wordmark = (
     <div style={{ display: "flex", flexDirection: "column" }}>

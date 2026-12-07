@@ -1,15 +1,23 @@
 import { ImageResponse } from "next/og";
 import { hasLocale } from "next-intl";
 import { getTranslations } from "next-intl/server";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
 import { formatCents } from "@/lib/money";
+import { ogClient, photoCard } from "@/lib/og-card";
 import { OG_DISPLAY_FAMILY, OG_FONT_FAMILY, ogFonts } from "@/lib/og-fonts";
-import { routing, type Locale } from "@/i18n/routing";
+import { galleryImageUrl } from "@/lib/storage";
+import { htmlLang, routing, type Locale } from "@/i18n/routing";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 export const alt = "Santamore";
+
+interface EventRow {
+  name: string;
+  starts_at: string | null;
+  venue: string | null;
+  cover_path: string | null;
+}
 
 interface ProgressRow {
   event_name: string;
@@ -21,11 +29,12 @@ interface ProgressRow {
   event_day_cents: number;
 }
 
-// The event's share card: the event, the cause it raises for, what has
-// come in so far, today and on the event day — regenerated on every
-// share, so a post made in the morning shows the morning's figures and
-// one made at the finish line shows the finish line's. Anon key, public
-// view only (v_public_event_progress, migration 0069).
+// The event's share card, regenerated on every share. An event with a
+// cover shows it: the picture to every edge, with the event's name, its day
+// and place, and what its cause has raised once there is something to show.
+// One without a cover keeps the card of figures: the cause, what has come in
+// so far, today and on the event day. Anon key, public views only
+// (v_public_events, v_public_event_progress).
 export default async function OpengraphImage({
   params,
 }: {
@@ -36,17 +45,20 @@ export default async function OpengraphImage({
   const t = await getTranslations({ locale, namespace: "events" });
 
   let row: ProgressRow | null = null;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (url && anonKey) {
+  let event: EventRow | null = null;
+  const supabase = ogClient();
+  if (supabase) {
     try {
-      const supabase = createSupabaseClient(url, anonKey);
-      const { data } = await supabase
-        .from("v_public_event_progress")
-        .select("event_name, campaign_title, goal_cents, raised_cents, donor_count, today_cents, event_day_cents")
-        .eq("event_slug", slug)
-        .maybeSingle();
-      row = (data as ProgressRow | null) ?? null;
+      const [progress, own] = await Promise.all([
+        supabase
+          .from("v_public_event_progress")
+          .select("event_name, campaign_title, goal_cents, raised_cents, donor_count, today_cents, event_day_cents")
+          .eq("event_slug", slug)
+          .maybeSingle(),
+        supabase.from("v_public_events").select("name, starts_at, venue, cover_path").eq("slug", slug).maybeSingle(),
+      ]);
+      row = (progress.data as ProgressRow | null) ?? null;
+      event = (own.data as EventRow | null) ?? null;
     } catch {
       // Fall through to the brand-only card.
     }
@@ -56,6 +68,15 @@ export default async function OpengraphImage({
   const raised = row?.raised_cents ?? 0;
   const goal = row?.goal_cents ?? 0;
   const pct = goal > 0 ? Math.min(100, Math.round((raised / goal) * 100)) : 0;
+
+  const cover = galleryImageUrl(event?.cover_path ?? null);
+  if (event && cover) {
+    const day = event.starts_at ? new Intl.DateTimeFormat(htmlLang(locale), { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(event.starts_at)) : null;
+    // A venue still to be confirmed is stored as a placeholder and is not shown.
+    const venue = event.venue && !event.venue.includes("[[") ? event.venue : null;
+    const figures = row && raised > 0 ? `${money(raised)}${goal > 0 ? ` / ${money(goal)}` : ""} ${t("progressRaisedFor", { cause: row.campaign_title ?? "" })}` : null;
+    return new ImageResponse(photoCard({ photo: cover, title: event.name, lines: [[day, venue].filter(Boolean).join(" · "), figures] }), { ...size, fonts: await ogFonts() });
+  }
 
   return new ImageResponse(
     (
