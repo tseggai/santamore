@@ -64,6 +64,20 @@ export function tierSeatsLeft(tier: Pick<EventTier, "label" | "seats">, taken: T
 }
 
 /**
+ * Whether to tell visitors that places are running out. We do not publish
+ * how many places an event has; the number left is shown only near the end,
+ * when a fifth of them, or three, are all that remain (owner decision
+ * 2026-12-07). False when nothing is left: then the event says it is full.
+ */
+export function placesRunningLow(left: number | null, total: number | null | undefined): boolean {
+  if (left === null || typeof total !== "number" || total <= 0) return false;
+  return left > 0 && left <= Math.max(3, Math.ceil(total * 0.2));
+}
+
+/** Events happen in Montenegro: their day and hour are shown in its time, wherever the page is rendered or read. */
+export const EVENT_TIME_ZONE = "Europe/Podgorica";
+
+/**
  * Whether a whole table can still be taken in this tier. Seats sold one by
  * one fill a table before the next is started (staff seat the room), so a
  * table is free while at least a table's worth of places is left.

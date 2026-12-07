@@ -32,22 +32,48 @@ const registerSchema = z.object({
   guests: z.array(z.object({ name: z.string().trim().min(2).max(120), tierLabel: z.string().trim().max(100) })).max(49).default([]),
   /** A gathering: the party takes a whole table of the chosen tier; the guests are the names known so far. */
   wholeTable: z.boolean().default(false),
+  /** Left empty by people; a script that fills every field gives itself away. */
+  website: z.string().max(200).default(""),
 });
+
+/** What the person sees after registering without an account: their own registration, straight from the insert. */
+export interface RegistrationConfirmation {
+  name: string;
+  email: string;
+  tierLabel: string | null;
+  amountDueCents: number;
+  reference: string;
+  status: "pending" | "confirmed";
+  /** The people they bring; a seat of a whole table may have no name yet. */
+  guests: { name: string | null; tierLabel: string | null }[];
+}
 
 export interface RegisterResult {
   ok: boolean;
-  error?: "invalid" | "closed" | "full" | "tierFull" | "bibsGone" | "server";
+  error?: "invalid" | "closed" | "full" | "tierFull" | "bibsGone" | "signin" | "busy" | "server";
+  /** Set when the person registered without an account. */
+  confirmation?: RegistrationConfirmation;
+  /** Without an account: this email already holds a place at the event. */
+  already?: boolean;
 }
 
+/** Registrations without an account one event takes in an hour; far above a real rush, far below a script. */
+const OPEN_REGISTRATIONS_PER_HOUR = 60;
+
 /**
- * Register a participant for an event under the signed-in account — the
- * account holder or someone they register (a child, a friend). Waiver
+ * Register a participant for an event. A gathering takes anyone who leaves
+ * a name and an email: no account, no link to click first (owner decision
+ * 2026-12-07; the place matters more than the proof of address, and staff
+ * see every registration in the console). Races and challenges register
+ * under the signed-in account — the account holder or someone they
+ * register (a child, a friend). Waiver
  * recorded where the event needs one, per-registration SEPA reference
  * minted server-side. Entry is by voluntary contribution: the tiers are
  * suggestions, the participant pledges what they choose (zero included),
  * and the pledge is owed to the fund the event names (the cause, unless
  * the Board says otherwise). A zero pledge confirms on the spot; the place
- * is theirs either way. Idempotent per (event, account, participant email).
+ * is theirs either way. Idempotent per (event, account, participant email),
+ * and per (event, email) for a registration without an account.
  *
  * A gathering's tier may have a number of places (a table plan) and a table
  * size. Every person is one row, so a whole table is the payer plus a row
@@ -63,7 +89,8 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
   const {
     data: { user },
   } = await authClient.auth.getUser();
-  if (!user) return { ok: false, error: "server" };
+  // A script filled the field people never see: say yes, keep nothing.
+  if (!user && data.website !== "") return { ok: true };
 
   try {
     const service = createServiceClient();
@@ -75,6 +102,8 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
       .eq("slug", data.eventSlug)
       .maybeSingle();
     if (!event?.is_published) return { ok: false, error: "server" };
+    // Only a gathering is open to people without an account.
+    if (!user && event.kind !== "social") return { ok: false, error: "signin" };
     // Our own races and challenges carry the waiver; a race someone else
     // organises is theirs to waive, and a gathering has none.
     const needsWaiver = event.kind !== "social" && event.hosting !== "external";
@@ -129,16 +158,22 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
     if (tiers.length > 0 && guestTiers.some((candidate) => !candidate)) return { ok: false, error: "invalid" };
     const dueCents = tiers.length === 0 ? 0 : data.contributionCents;
 
-    const { data: existing } = await service
-      .from("registrations")
-      .select("id")
-      .eq("event_id", event.id)
-      .eq("user_id", user.id)
-      .eq("participant_email", data.participantEmail.toLowerCase())
-      .is("party_of", null)
-      .neq("status", "cancelled")
-      .maybeSingle();
-    if (existing) return { ok: true };
+    const email = data.participantEmail.toLowerCase();
+    const held = service.from("registrations").select("id").eq("event_id", event.id).eq("participant_email", email).is("party_of", null).neq("status", "cancelled").limit(1);
+    const { data: existing } = await (user ? held.eq("user_id", user.id) : held);
+    // Without an account the details stay in the email they went to: anyone can type an address.
+    if (existing && existing.length > 0) return user ? { ok: true } : { ok: true, already: true };
+
+    if (!user) {
+      const { count } = await service
+        .from("registrations")
+        .select("id", { count: "exact", head: true })
+        .eq("event_id", event.id)
+        .is("user_id", null)
+        .is("party_of", null)
+        .gte("created_at", new Date(now - 3_600_000).toISOString());
+      if ((count ?? 0) >= OPEN_REGISTRATIONS_PER_HOUR) return { ok: false, error: "busy" };
+    }
 
     // Bibs we buy for the team are few; the count is the truth.
     if (wantsBib) {
@@ -203,7 +238,7 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
         .from("registrations")
         .insert({
           event_id: event.id,
-          user_id: user.id,
+          user_id: user?.id ?? null,
           distance: data.distance,
           shirt_size: shirtSize,
           tier_label: tier?.label ?? null,
@@ -213,7 +248,7 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
           waiver_signed_at: needsWaiver ? new Date().toISOString() : null,
           waiver_version: needsWaiver ? WAIVER_VERSION : null,
           participant_name: data.participantName,
-          participant_email: data.participantEmail.toLowerCase(),
+          participant_email: email,
           participant_phone: data.participantPhone || null,
           needs_bib: wantsBib,
           status,
@@ -221,6 +256,8 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
         .select("id")
         .single();
       if (!error && row) primaryId = row.id;
+      // Before migration 0096 a registration needs an account: send the person to sign in, as before.
+      else if (error && error.code === "23502" && !user) return { ok: false, error: "signin" };
       else if (error && error.code !== "23505" && error.code !== "P0001") {
         console.error("[events] registration failed:", error.code);
         return { ok: false, error: "server" };
@@ -232,13 +269,13 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
       const { error: guestError } = await service.from("registrations").insert(
         guests.map((guest, index) => ({
           event_id: event.id,
-          user_id: user.id,
+          user_id: user?.id ?? null,
           party_of: primaryId,
           tier_label: guestTiers[index]?.label ?? null,
           amount_due_cents: 0,
           payment_reference: generatePaymentReference(),
           participant_name: guest.name,
-          participant_email: data.participantEmail.toLowerCase(),
+          participant_email: email,
           status,
         })),
       );
@@ -251,8 +288,8 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
       }
     }
 
-    // A gathering registration is also the loudest "I'm coming".
-    if (event.kind === "social") {
+    // A gathering registration is also the loudest "I'm coming" (the RSVP belongs to an account).
+    if (event.kind === "social" && user) {
       await service
         .from("event_rsvps")
         .upsert({ event_id: event.id, user_id: user.id, status: "going", updated_at: new Date().toISOString() }, { onConflict: "event_id,user_id" });
@@ -279,7 +316,19 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
     }
 
     revalidatePath("/[locale]/dogadjaji", "layout");
-    return { ok: true };
+    if (user) return { ok: true };
+    return {
+      ok: true,
+      confirmation: {
+        name: data.participantName,
+        email,
+        tierLabel: tier ? (tableSeats ? `${tier.label} × ${tableSeats}` : tier.label) : null,
+        amountDueCents: dueCents,
+        reference,
+        status,
+        guests: guests.map((guest, index) => ({ name: guest.name, tierLabel: guestTiers[index]?.label ?? null })),
+      },
+    };
   } catch (error) {
     console.error("[events] registration failed:", error);
     return { ok: false, error: "server" };

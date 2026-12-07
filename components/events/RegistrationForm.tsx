@@ -4,8 +4,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { registerForEvent } from "@/app/[locale]/(site)/dogadjaji/actions";
-import { MAX_CONTRIBUTION_CENTS, placesByTier } from "@/lib/events";
+import { registerForEvent, type RegisterResult } from "@/app/[locale]/(site)/dogadjaji/actions";
+import { MAX_CONTRIBUTION_CENTS, placesByTier, placesRunningLow } from "@/lib/events";
 import { centsToEuros, formatCents, parseEurosToCents, type Cents } from "@/lib/money";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
@@ -22,6 +22,8 @@ export interface TierOption {
   distance?: string | null;
   /** A gathering: places still free in this tier; null when it has no limit. */
   seatsLeft?: number | null;
+  /** A gathering: how many places the tier has; the number left is shown only near the end. */
+  seats?: number | null;
   /** A gathering: the size of one table, when a party may take a whole one. */
   tableSeats?: number | null;
 }
@@ -33,8 +35,9 @@ interface GuestRow {
 
 /**
  * Who is taking part (the account holder by default, or anyone they
- * register), what they chose, and — for races and challenges — the
- * waiver. Shirt size appears only when the event hands out shirts.
+ * register; for a gathering, anyone at all, with no account), what they
+ * chose, and — for races and challenges — the waiver. Shirt size appears
+ * only when the event hands out shirts.
  *
  * Entry is by voluntary contribution. A tier is the amount we suggest; the
  * field below it holds what the participant gives, pre-filled with the
@@ -58,6 +61,7 @@ export function RegistrationForm({
   defaultName,
   defaultEmail,
   onDone,
+  onNeedsSignIn,
 }: {
   eventSlug: string;
   kind: "race" | "challenge" | "social";
@@ -75,7 +79,9 @@ export function RegistrationForm({
   defaultName: string;
   defaultEmail: string;
   /** Overlay mode: called after a successful registration instead of navigating. */
-  onDone?: () => void;
+  onDone?: (result: RegisterResult) => void;
+  /** Overlay mode: the event wants an account after all (a race, or before migration 0096). */
+  onNeedsSignIn?: () => void;
 }) {
   const t = useTranslations("events");
   const locale = useLocale() as Locale;
@@ -98,7 +104,9 @@ export function RegistrationForm({
   const [accepted, setAccepted] = useState(false);
   const [needsBib, setNeedsBib] = useState(false);
   const [guests, setGuests] = useState<GuestRow[]>([]);
-  const [state, setState] = useState<"idle" | "busy" | "error" | "closed" | "full" | "tierFull" | "bibsGone">("idle");
+  const [state, setState] = useState<"idle" | "busy" | "error" | "closed" | "full" | "tierFull" | "bibsGone" | "tooMany">("idle");
+  // People never see this field; a script that fills every input does.
+  const [website, setWebsite] = useState("");
   const tierPrice = (label: string) => tiers.find((tier) => tier.label === label)?.amountCents ?? 0;
   // A gathering's table plan: the chosen tier may be taken a seat at a time or as a whole table.
   const chosenTier = tiers.find((tier) => tier.label === tierLabel);
@@ -123,7 +131,7 @@ export function RegistrationForm({
   const money = (cents: number) => formatCents(cents, locale, { trimWholeCents: true });
   const tierText = (tier: TierOption) =>
     `${tier.label} — ${money(tier.amountCents)}${tier.until ? ` (${t("tierUntil", { date: tier.until })})` : ""}${
-      tier.seatsLeft == null ? "" : ` · ${tier.seatsLeft === 0 ? t("tierFull") : t("seatsLeft", { count: tier.seatsLeft })}`
+      tier.seatsLeft === 0 ? ` · ${t("tierFull")}` : placesRunningLow(tier.seatsLeft ?? null, tier.seats) ? ` · ${t("seatsLeft", { count: tier.seatsLeft ?? 0 })}` : ""
     }`;
 
   const submit = async (event: FormEvent) => {
@@ -149,17 +157,20 @@ export function RegistrationForm({
             ? tableGuests.filter((guestName) => guestName.trim().length >= 2).map((guestName) => ({ name: guestName, tierLabel }))
             : guests.filter((guest) => guest.name.trim()),
       wholeTable: asTable,
-    }).catch(() => ({ ok: false as const, error: "server" as const }));
+      website,
+    }).catch((): RegisterResult => ({ ok: false, error: "server" }));
     if (result.ok) {
       if (onDone) {
-        onDone();
+        onDone(result);
         return;
       }
       // Back to the list of registrations, which now includes this one.
       router.push(`/${locale}/dogadjaji/${eventSlug}/prijava`);
       router.refresh();
+    } else if (result.error === "signin" && onNeedsSignIn) {
+      onNeedsSignIn();
     } else {
-      setState("error" in result && (result.error === "closed" || result.error === "full" || result.error === "tierFull" || result.error === "bibsGone") ? result.error : "error");
+      setState(result.error === "closed" || result.error === "full" || result.error === "tierFull" || result.error === "bibsGone" ? result.error : result.error === "busy" ? "tooMany" : "error");
     }
   };
 
@@ -172,6 +183,11 @@ export function RegistrationForm({
       <div>
         <label htmlFor="regName" className={labelClass}>{t("participantName")}</label>
         <input id="regName" type="text" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={fieldClass} />
+      </div>
+      {/* off screen and out of the tab order: for scripts only */}
+      <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label htmlFor="regLeaveEmpty">Leave this field empty</label>
+        <input id="regLeaveEmpty" type="text" name="leave_empty" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
@@ -384,6 +400,7 @@ export function RegistrationForm({
       {state === "error" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("error")}</p> : null}
       {state === "closed" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationClosed")}</p> : null}
       {state === "full" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationFull")}</p> : null}
+      {state === "tooMany" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationBusy")}</p> : null}
       {state === "bibsGone" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("bibsGone")}</p> : null}
 
       <button type="submit" disabled={state === "busy" || !accepted || !amountValid || Boolean(noRoom)} className="w-full rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">

@@ -6,6 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 export const dynamic = "force-dynamic";
 
 interface ExportRow {
+  participant_name: string | null;
+  participant_email: string | null;
+  participant_phone: string | null;
   distance: string | null;
   shirt_size: string | null;
   tier_label: string | null;
@@ -52,7 +55,7 @@ export async function GET(request: Request) {
   const { data } = await supabase
     .from("registrations")
     .select(
-      "distance, shirt_size, tier_label, bib_number, waiver_signed_at, waiver_version, amount_due_cents, amount_paid_cents, payment_reference, status, profile:profiles(full_name), event:events(name)",
+      "participant_name, participant_email, participant_phone, distance, shirt_size, tier_label, bib_number, waiver_signed_at, waiver_version, amount_due_cents, amount_paid_cents, payment_reference, status, profile:profiles(full_name), event:events(name)",
     )
     .eq("event_id", eventId)
     .order("status", { ascending: true });
@@ -61,6 +64,8 @@ export async function GET(request: Request) {
   const csv = toCsv([
     [
       "name",
+      "email",
+      "phone",
       "event",
       "distance",
       "shirt_size",
@@ -74,7 +79,10 @@ export async function GET(request: Request) {
       "waiver_version",
     ],
     ...rows.map((row) => [
-      one(row.profile)?.full_name ?? "",
+      // the person taking part; a gathering's registration may belong to no account
+      row.participant_name?.trim() || (one(row.profile)?.full_name ?? ""),
+      row.participant_email ?? "",
+      row.participant_phone ?? "",
       one(row.event)?.name ?? "",
       row.distance,
       row.shirt_size,
