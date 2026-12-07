@@ -2292,7 +2292,7 @@
     "progressDonors": "{count, plural, one {# donator} few {# donatora} other {# donatora}}",
     "progressEventDay": "{amount} na dan događaja",
     "shareMessage": "{name} — dosad {amount} prikupljeno za {cause}. Pridruži se ili daj:",
-    "shareSub": "Link nosi živu karticu: koliko je cilj dosad prikupio, danas i na dan događaja.",
+    "shareSub": "Link nosi svoju karticu: sliku događaja, dan i mjesto, i koliko je cilj prikupio.",
     "share": "Podijeli ovaj događaj"
   },
   "gallery": {
