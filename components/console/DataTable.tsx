@@ -24,7 +24,9 @@ export interface Column<T> {
  * The console list: one row per record, filterable and sortable columns,
  * a leading image cell, a checkbox per row for bulk actions, and the row
  * itself opens the record (buttons inside it do their own thing). Wide
- * tables scroll sideways inside their own box; the page never does.
+ * tables scroll sideways inside their own box; the page never does. A list
+ * that gives a `card` is shown on a phone as one card per record instead,
+ * with the same selection, opening and actions.
  */
 export function DataTable<T>({
   rows,
@@ -38,6 +40,7 @@ export function DataTable<T>({
   searchPlaceholder,
   emptyLabel,
   filterSlot,
+  card,
 }: {
   rows: T[];
   getId: (row: T) => string;
@@ -53,6 +56,8 @@ export function DataTable<T>({
   emptyLabel: string;
   /** Extra controls in the filter bar (quick filters, counts). */
   filterSlot?: ReactNode;
+  /** What a record looks like on a phone; with it, phones get a list of cards and the table is for wider screens. */
+  card?: (row: T) => ReactNode;
 }) {
   const t = useTranslations("admin.table");
   const [query, setQuery] = useState("");
@@ -142,12 +147,12 @@ export function DataTable<T>({
           />
         ) : null}
         {filterable.map((column) => (
-          <label key={column.key} className="flex items-center gap-1.5 text-[13.5px] text-black/60">
+          <label key={column.key} className="flex min-w-0 flex-1 items-center gap-1.5 text-[13.5px] text-black/60 sm:flex-none">
             <span className="sr-only">{column.header}</span>
             <select
               value={filters[column.key] ?? ""}
               onChange={(e) => setFilters((f) => ({ ...f, [column.key]: e.target.value }))}
-              className={control}
+              className={`${control} w-full min-w-0 sm:w-auto`}
             >
               <option value="">{t("all", { column: column.header })}</option>
               {column.filter!.options.map((option) => (
@@ -172,7 +177,40 @@ export function DataTable<T>({
         </div>
       ) : null}
 
-      <div className="mt-3 overflow-x-auto rounded-lg bg-mist">
+      {card ? (
+        <ul className="mt-3 space-y-2 sm:hidden">
+          {bulkActions && visible.length > 0 ? (
+            <li className="flex items-center gap-2.5 px-1 text-[14px] text-black/60">
+              <input id="dt-select-all" type="checkbox" checked={allSelected} onChange={toggleAll} className="h-5 w-5 accent-red" />
+              <label htmlFor="dt-select-all">{t("selectAll")}</label>
+            </li>
+          ) : null}
+          {visible.length === 0 ? (
+            <li className="rounded-lg bg-mist px-4 py-6 text-center text-[14.5px] text-black/60">{emptyLabel}</li>
+          ) : (
+            visible.map((row) => {
+              const id = getId(row);
+              return (
+                <li
+                  key={id}
+                  tabIndex={0}
+                  onClick={onRowClick(row)}
+                  onKeyDown={onRowKey(row)}
+                  className={`flex cursor-pointer items-start gap-3 rounded-lg px-3.5 py-3 transition-colors focus:outline-none focus-visible:bg-mist-2 ${selected.has(id) ? "bg-mist-2" : "bg-mist"}`}
+                >
+                  {bulkActions ? (
+                    <input type="checkbox" checked={selected.has(id)} onChange={() => toggleOne(id)} aria-label={t("selectRow")} className="mt-0.5 h-5 w-5 shrink-0 accent-red" />
+                  ) : null}
+                  <div className="min-w-0 flex-1 text-[14.5px]">{card(row)}</div>
+                  {rowActions ? <span className="flex shrink-0 gap-1.5">{rowActions(row)}</span> : null}
+                </li>
+              );
+            })
+          )}
+        </ul>
+      ) : null}
+
+      <div className={`mt-3 overflow-x-auto rounded-lg bg-mist ${card ? "hidden sm:block" : ""}`}>
         <table className="w-full min-w-[720px] border-collapse text-[14.5px]">
           <thead>
             <tr className="text-left text-[12.5px] font-semibold uppercase tracking-[0.08em] text-black/55">
