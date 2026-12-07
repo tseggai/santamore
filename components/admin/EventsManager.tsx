@@ -8,8 +8,8 @@ import { deleteEvents, setEventPublished, setEventsPublished } from "@/app/[loca
 import { EventForm, type EventFormValues, type Option } from "@/components/admin/EventForm";
 import type { GalleryAdminItem } from "@/components/admin/GalleryManager";
 import type { PerkChallengeAdminRow } from "@/components/admin/OffersPanel";
-import { Chip, DataTable, Thumb, bulkButton, iconButton, rowButton, type Column } from "@/components/console/DataTable";
-import { CameraIcon, ExternalIcon, EyeIcon } from "@/components/Icons";
+import { Chip, DataTable, Thumb, bulkButton, iconButton, type Column } from "@/components/console/DataTable";
+import { ExternalIcon, EyeIcon } from "@/components/Icons";
 import { StravaWebhookButton } from "@/components/admin/StravaWebhookPanel";
 import { PageHeader } from "@/components/console/PageHeader";
 import { SidePanel } from "@/components/console/SidePanel";
@@ -25,6 +25,8 @@ export interface EventListRow extends EventFormValues {
   id: string;
   /** Made in test mode, or marked as test afterwards (migration 0055/0056). */
   is_test?: boolean;
+  /** Over (its end has passed): listed with the past events, apart from the current ones. */
+  ended: boolean;
   /** Heads coming: uncancelled registrations, guests included, plus RSVPs without one. */
   going: number;
   /** Published pages of the event's cause (pages belong to causes), and the drafts beside them. */
@@ -39,9 +41,11 @@ const KINDS = ["race", "challenge", "social"] as const;
 const countButton = "rounded px-1.5 py-0.5 font-mono tabular-nums underline underline-offset-2 hover:bg-mist-2 hover:text-sea";
 
 /**
- * Event list: one row per event, filter by kind and status, the row opens
- * the editor in the panel. Publish is a one-click toggle because it is
- * the thing staff reach for on event day; bulk for the season.
+ * Event list: one row per event, the row opens the editor in the panel. It
+ * opens on the current events, drafts and live, soonest first; the ones
+ * that are over are a click away under Past, latest first, so last season
+ * never sits among this week's. The status is the switch: click Live to
+ * unpublish, Draft to publish.
  */
 export function EventsManager({
   events,
@@ -79,7 +83,15 @@ export function EventsManager({
   const [busy, setBusy] = useState<string | null>(null);
   const openEvent = events.find((candidate) => candidate.id === open) ?? null;
 
+  const [scope, setScope] = useState<"current" | "past">(openEvent?.ended ? "past" : "current");
+  const shown = events
+    .filter((event) => event.ended === (scope === "past"))
+    .sort((a, b) => ((a.starts_at ?? "") < (b.starts_at ?? "") ? -1 : 1) * (scope === "past" ? -1 : 1));
+  const statusOf = (event: EventListRow) => (!event.is_published ? "draft" : event.ended ? "past" : "live");
+
   const togglePublished = async (event: EventListRow) => {
+    // Taking an event off the site is asked about; putting one on is the point of the click.
+    if (event.is_published && !(await dialog.confirm(t("evUnpublishConfirm", { name: event.name }), { confirmLabel: t("galleryUnpublish") }))) return;
     setBusy(event.id);
     await setEventPublished({ id: event.id, published: !event.is_published }).catch(() => null);
     setBusy(null);
@@ -137,17 +149,26 @@ export function EventsManager({
       header: t("table.colStatus"),
       cell: (e) => (
         <span className="inline-flex items-center gap-1.5">
-          {e.is_published ? <Chip tone="sea">{t("postLive")}</Chip> : <Chip>{t("postDraft")}</Chip>}
+          <button
+            type="button"
+            disabled={busy === e.id}
+            onClick={() => void togglePublished(e)}
+            title={e.is_published ? t("evStatusLiveHint") : t("evStatusDraftHint")}
+            aria-label={`${e.name}: ${e.is_published ? t("evStatusLiveHint") : t("evStatusDraftHint")}`}
+            className="rounded-full transition-opacity hover:opacity-75 disabled:opacity-40"
+          >
+            {statusOf(e) === "live" ? <Chip tone="sea">{t("postLive")}</Chip> : statusOf(e) === "past" ? <Chip tone="ink">{t("evPast")}</Chip> : <Chip>{t("postDraft")}</Chip>}
+          </button>
           {e.is_test ? <Chip tone="red">{t("testChip")}</Chip> : null}
         </span>
       ),
-      sort: (e) => (e.is_published ? 1 : 0),
+      sort: (e) => statusOf(e),
       filter: {
         options: [
-          { value: "live", label: t("postLive") },
+          { value: scope === "past" ? "past" : "live", label: scope === "past" ? t("evPast") : t("postLive") },
           { value: "draft", label: t("postDraft") },
         ],
-        match: (e, value) => (value === "live" ? e.is_published : !e.is_published),
+        match: (e, value) => statusOf(e) === value,
       },
     },
     {
@@ -168,25 +189,6 @@ export function EventsManager({
       align: "center",
       cell: (e) => <button type="button" onClick={() => setPeek({ kind: "going", eventId: e.id, eventName: e.name, campaignId: e.campaign_id ?? null })} className={countButton}>{e.going}</button>,
       sort: (e) => e.going,
-    },
-    {
-      key: "pages",
-      header: t("table.colPages"),
-      align: "center",
-      cell: (e) => (
-        <button type="button" onClick={() => setPeek({ kind: "pages", eventId: e.id, eventName: e.name, campaignId: e.campaign_id ?? null })} className={countButton}>
-          {e.pages}
-          {e.pagesDraft > 0 ? <span className="ml-1 font-sans text-[12px] font-medium normal-case text-black/50">{t("pagesDraftSuffix", { count: e.pagesDraft })}</span> : null}
-        </button>
-      ),
-      sort: (e) => e.pages,
-    },
-    {
-      key: "teams",
-      header: t("table.colTeams"),
-      align: "center",
-      cell: (e) => <button type="button" onClick={() => setPeek({ kind: "teams", eventId: e.id, eventName: e.name, campaignId: e.campaign_id ?? null })} className={countButton}>{e.teams}</button>,
-      sort: (e) => e.teams,
     },
   ];
 
@@ -244,13 +246,43 @@ export function EventsManager({
         </div>
       ) : null}
       <DataTable
-        rows={events}
+        key={scope}
+        rows={shown}
         getId={(e) => e.id}
         columns={columns}
         leading={(e) => <Thumb src={galleryImageUrl(e.cover_path ?? null)} initial={e.name.charAt(0).toUpperCase()} />}
         onOpen={(e) => setOpen(e.id)}
         searchText={(e) => `${e.name} ${e.slug} ${e.venue ?? ""}`}
-        emptyLabel={t("regNoEvents")}
+        emptyLabel={scope === "past" ? t("evEmptyPast") : t("regNoEvents")}
+        filterSlot={
+          <div role="group" aria-label={t("regScope")} className="order-first flex w-full gap-1.5 sm:w-auto">
+            {(["current", "past"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={scope === value}
+                onClick={() => setScope(value)}
+                className={`flex-1 rounded-lg px-3.5 py-2 text-[14px] font-semibold transition-colors sm:flex-none ${scope === value ? "bg-sea text-paper" : "bg-mist hover:bg-mist-2"}`}
+              >
+                {value === "current" ? t("scopeCurrent") : t("scopePast")}
+              </button>
+            ))}
+          </div>
+        }
+        card={(e) => (
+          <>
+            <span className="block font-semibold">{e.name}</span>
+            <span className="mt-0.5 block font-mono text-[13.5px] tabular-nums text-black/65">{dateLabels[e.id]}</span>
+            {e.venue ? <span className="block text-[14px] text-black/60">{e.venue}</span> : null}
+            <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              <button type="button" disabled={busy === e.id} onClick={() => void togglePublished(e)} aria-label={`${e.name}: ${e.is_published ? t("evStatusLiveHint") : t("evStatusDraftHint")}`} className="rounded-full disabled:opacity-40">
+                {statusOf(e) === "live" ? <Chip tone="sea">{t("postLive")}</Chip> : statusOf(e) === "past" ? <Chip tone="ink">{t("evPast")}</Chip> : <Chip>{t("postDraft")}</Chip>}
+              </button>
+              <Chip>{t(`evKind_${e.kind}`)}</Chip>
+              <span className="text-[13.5px] text-black/60">{t("table.colGoing")}: <span className="font-mono tabular-nums">{e.going}</span></span>
+            </span>
+          </>
+        )}
         rowActions={(e) => (
           <>
             {e.is_published ? (
@@ -262,12 +294,6 @@ export function EventsManager({
                 <EyeIcon />
               </button>
             )}
-            <Link href={`/admin/dogadjaji/foto?event=${e.id}`} className={iconButton} aria-label={t("eventsTabPhotoBooth")} title={t("eventsTabPhotoBooth")}>
-              <CameraIcon />
-            </Link>
-            <button type="button" disabled={busy === e.id} onClick={() => togglePublished(e)} className={rowButton}>
-              {e.is_published ? t("galleryUnpublish") : t("galleryPublish")}
-            </button>
           </>
         )}
         bulkActions={(ids, clear) => (

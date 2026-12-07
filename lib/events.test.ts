@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_CONTRIBUTION_CENTS, activeTiers, distanceNames, isContribution, parseDistances, parseTiers, placesByTier, tierSeatsLeft, tierWithoutRoom, tiersFor, wholeTableFree } from "@/lib/events";
+import { MAX_CONTRIBUTION_CENTS, activeTiers, distanceNames, eventEnded, isContribution, parseDistances, parseTiers, placesByTier, tierSeatsLeft, tierWithoutRoom, tiersFor, wholeTableFree } from "@/lib/events";
 
 describe("price tiers", () => {
   it("keeps a valid until date and drops a malformed one", () => {
@@ -96,5 +96,19 @@ describe("tier seats and tables", () => {
     expect(tierWithoutRoom(tiers, party, { Benefactor: 11 })).toBe("Benefactor");
     expect(tierWithoutRoom(tiers, party, { Guest: 20 })).toBe("Guest");
     expect(tierWithoutRoom(tiers, placesByTier(["Open", "Open"]), { Open: 999 })).toBeNull();
+  });
+});
+
+describe("eventEnded", () => {
+  const now = Date.parse("2026-12-08T12:00:00Z");
+  it("is over once its end has passed", () => {
+    expect(eventEnded({ starts_at: "2026-11-17T22:00:00Z", ends_at: "2026-12-31T22:00:00Z" }, now)).toBe(false);
+    expect(eventEnded({ starts_at: "2026-12-06T14:00:00Z", ends_at: "2026-12-06T18:00:00Z" }, now)).toBe(true);
+  });
+  it("without an end, stays current for half a day after it starts", () => {
+    expect(eventEnded({ starts_at: "2026-12-08T10:00:00Z" }, now)).toBe(false);
+    expect(eventEnded({ starts_at: "2026-12-07T23:00:00Z", ends_at: null }, now)).toBe(true);
+    expect(eventEnded({ starts_at: "2026-12-10T10:00:00Z" }, now)).toBe(false);
+    expect(eventEnded({ starts_at: null }, now)).toBe(false);
   });
 });

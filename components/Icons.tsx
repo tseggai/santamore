@@ -51,3 +51,13 @@ export function CameraIcon() {
     </svg>
   );
 }
+
+/** An envelope: write to someone. */
+export function MailIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5">
+      <rect x="3" y="5.500" width="18" height="13" rx="2" {...stroke} />
+      <path d="M3.500 7.500 12 13.500l8.500-6" {...stroke} />
+    </svg>
+  );
+}

@@ -126,3 +126,17 @@ export const MAX_CONTRIBUTION_CENTS = 500_000;
 export function isContribution(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_CONTRIBUTION_CENTS;
 }
+
+/** How long an event with no end time counts as still on after it starts. */
+const OPEN_ENDED_HOURS = 12;
+
+/**
+ * Whether an event is over: past its end, or, when it has none, half a day
+ * past its start, so it stays among the current ones on the day itself. The
+ * console lists use it to keep finished events out of the way of live ones.
+ */
+export function eventEnded(event: { starts_at: string | null; ends_at?: string | null }, now: number = Date.now()): boolean {
+  if (event.ends_at) return new Date(event.ends_at).getTime() < now;
+  if (!event.starts_at) return false;
+  return new Date(event.starts_at).getTime() + OPEN_ENDED_HOURS * 3_600_000 < now;
+}

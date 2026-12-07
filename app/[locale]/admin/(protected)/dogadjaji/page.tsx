@@ -3,6 +3,7 @@ import { goingFor, pagesFor, type EventLinked, type LinkedRegistration } from "@
 import { EventsManager, type EventListRow } from "@/components/admin/EventsManager";
 import type { GalleryAdminItem } from "@/components/admin/GalleryManager";
 import type { PerkChallengeAdminRow } from "@/components/admin/OffersPanel";
+import { eventEnded } from "@/lib/events";
 import { localToday } from "@/lib/strava/sync";
 import { isAdmin } from "@/lib/server/access";
 import { createClient } from "@/lib/supabase/server";
@@ -113,16 +114,22 @@ export default async function AdminEventsPage({
     })),
   };
 
-  const dateFormat = new Intl.DateTimeFormat(htmlLang(locale as Locale), {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  // Compact: the day and the hour, and the year only when it is not this one.
+  const zone = "Europe/Podgorica";
+  const lang = htmlLang(locale as Locale);
+  const dayFormat = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: zone });
+  const dayYearFormat = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", year: "numeric", timeZone: zone });
+  const hourFormat = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone });
+  const yearOf = (date: Date) => new Intl.DateTimeFormat("en", { year: "numeric", timeZone: zone }).format(date);
+  const now = new Date();
+  const dateLabel = (iso: string) => {
+    const date = new Date(iso);
+    return `${(yearOf(date) === yearOf(now) ? dayFormat : dayYearFormat).format(date)} · ${hourFormat.format(date)}`;
+  };
   const rows = ((events ?? []) as EventRow[]).map(
     (event): EventListRow => ({
       ...event,
+      ended: eventEnded(event, now.getTime()),
       going: goingFor(linked, event.id).count,
       pages: pagesFor(linked, event.campaign_id).active,
       pagesDraft: pagesFor(linked, event.campaign_id).drafts,
@@ -132,7 +139,7 @@ export default async function AdminEventsPage({
     }),
   );
   const dateLabels = Object.fromEntries(
-    rows.map((event) => [event.id, event.starts_at ? dateFormat.format(new Date(event.starts_at)) : "—"]),
+    rows.map((event) => [event.id, event.starts_at ? dateLabel(event.starts_at) : "—"]),
   );
 
   return (
