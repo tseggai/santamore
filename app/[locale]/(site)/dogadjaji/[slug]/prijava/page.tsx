@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { SignInForm } from "@/components/admin/SignInForm";
 import { SepaPanel } from "@/components/donate/SepaPanel";
 import { RegistrationForm, type TierOption } from "@/components/events/RegistrationForm";
+import { ReservationForm } from "@/components/events/ReservationForm";
 import { activeTiers, parseTiers, tierSeatsLeft, type TierTaken } from "@/lib/events";
 import { formatCents } from "@/lib/money";
 import { getOrgBankDetails, isPledgeMode } from "@/lib/org";
@@ -167,18 +168,27 @@ export default async function EventRegistrationPage({
       )}
       <h1 className="type-display mt-3 text-3xl">{registrations.length > 0 ? t("registerAnother") : t("registerTitle")}</h1>
       <div className="mt-6">
-        <RegistrationForm
-          eventSlug={event.slug}
-          kind={(event.kind as "race" | "challenge" | "social") ?? "race"}
-          distances={Array.isArray(event.distances) ? (event.distances as string[]) : []}
-          tiers={tiers}
-          offersShirts={Boolean(event.offers_shirts)}
-          hosting={external ? "external" : "own"}
-          bibsLeft={bibsLeft}
-          maxGuests={event.max_guests ?? 0}
-          defaultName={registrations.length > 0 ? "" : (profile?.full_name ?? "")}
-          defaultEmail={registrations.length > 0 ? "" : (user.email ?? "")}
-        />
+        {event.kind === "social" ? (
+          <ReservationForm
+            eventSlug={event.slug}
+            tiers={tiers}
+            maxGuests={event.max_guests ?? 0}
+            defaultName={registrations.length > 0 ? "" : (profile?.full_name ?? "")}
+            defaultEmail={registrations.length > 0 ? "" : (user.email ?? "")}
+          />
+        ) : (
+          <RegistrationForm
+            eventSlug={event.slug}
+            kind={(event.kind as "race" | "challenge" | "social") ?? "race"}
+            distances={Array.isArray(event.distances) ? (event.distances as string[]) : []}
+            tiers={tiers}
+            offersShirts={Boolean(event.offers_shirts)}
+            hosting={external ? "external" : "own"}
+            bibsLeft={bibsLeft}
+            defaultName={registrations.length > 0 ? "" : (profile?.full_name ?? "")}
+            defaultEmail={registrations.length > 0 ? "" : (user.email ?? "")}
+          />
+        )}
       </div>
     </div>
   );

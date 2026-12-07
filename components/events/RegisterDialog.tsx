@@ -8,6 +8,7 @@ import { fetchRegistrationState, type RegisterResult, type RegistrationConfirmat
 import { SignInForm } from "@/components/admin/SignInForm";
 import { SepaPanel } from "@/components/donate/SepaPanel";
 import { RegistrationForm, type TierOption } from "@/components/events/RegistrationForm";
+import { ReservationForm } from "@/components/events/ReservationForm";
 import { formatCents } from "@/lib/money";
 import { hasBankDetails } from "@/lib/org";
 import type { Locale } from "@/i18n/routing";
@@ -27,13 +28,6 @@ export interface RegisterEvent {
 
 type Phase = "closed" | "loading" | "signin" | "form" | "list" | "done" | "already";
 
-const ASK = "santamore:register";
-
-/** Opens the event's registration overlay from anywhere on its page, on the tier given. */
-export function askToRegister(slug: string, tier: string | null): void {
-  window.dispatchEvent(new CustomEvent(ASK, { detail: { slug, tier } }));
-}
-
 /**
  * Registration on top of the event page: the form, then the summary with
  * the transfer details — all without leaving the page. A gathering asks
@@ -50,11 +44,10 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
   const [phase, setPhase] = useState<Phase>("closed");
   const [state, setState] = useState<RegistrationState | null>(null);
   const [another, setAnother] = useState(false);
-  // The tier chosen on the page, when the overlay was opened from a row of the list.
-  const [tier, setTier] = useState<string | null>(null);
   // What someone without an account has just registered.
   const [confirmation, setConfirmation] = useState<RegistrationConfirmation | null>(null);
   const noAccountNeeded = event.kind === "social";
+  const ticketed = event.kind === "social" && event.tiers.length > 0;
 
   const load = useCallback(async () => {
     setPhase("loading");
@@ -81,7 +74,6 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
 
   const open = () => {
     setAnother(false);
-    setTier(null);
     void load();
   };
   const close = () => setPhase("closed");
@@ -90,19 +82,6 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
   useEffect(() => {
     if (params.get("prijava") === "1") void load();
   }, [params, load]);
-
-  // A row of the list asks for the overlay, on its own tier.
-  useEffect(() => {
-    const onAsk = (asked: Event) => {
-      const detail = (asked as CustomEvent<{ slug: string; tier: string | null }>).detail;
-      if (detail?.slug !== event.slug) return;
-      setAnother(false);
-      setTier(detail.tier);
-      void load();
-    };
-    window.addEventListener(ASK, onAsk);
-    return () => window.removeEventListener(ASK, onAsk);
-  }, [event.slug, load]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -135,7 +114,7 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
       </a>
       <dialog
         ref={dialogRef}
-        aria-label={t("registerTitle")}
+        aria-label={ticketed ? t("reserveCta") : t("registerTitle")}
         onClose={close}
         onCancel={(e) => {
           e.preventDefault();
@@ -171,23 +150,33 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
 
             {phase === "form" && state ? (
               <>
-                <h2 className="type-display mt-2 text-3xl">{another ? t("registerAnother") : t("registerTitle")}</h2>
+                <h2 className="type-display mt-2 text-2xl sm:text-3xl">{another ? t("registerAnother") : ticketed ? t("reserveCta") : t("registerTitle")}</h2>
                 <div className="mt-5">
-                  <RegistrationForm
-                    eventSlug={event.slug}
-                    kind={event.kind}
-                    distances={event.distances}
-                    tiers={event.tiers}
-                    offersShirts={event.offersShirts}
-                    hosting={event.hosting ?? "own"}
-                    bibsLeft={event.bibsLeft ?? null}
-                    maxGuests={event.maxGuests ?? 0}
-                    initialTier={tier}
-                    defaultName={another ? "" : state.fullName}
-                    defaultEmail={another ? "" : state.email}
-                    onDone={done}
-                    onNeedsSignIn={() => setPhase("signin")}
-                  />
+                  {event.kind === "social" ? (
+                    <ReservationForm
+                      eventSlug={event.slug}
+                      tiers={event.tiers}
+                      maxGuests={event.maxGuests ?? 0}
+                      defaultName={another ? "" : state.fullName}
+                      defaultEmail={another ? "" : state.email}
+                      onDone={done}
+                      onNeedsSignIn={() => setPhase("signin")}
+                    />
+                  ) : (
+                    <RegistrationForm
+                      eventSlug={event.slug}
+                      kind={event.kind}
+                      distances={event.distances}
+                      tiers={event.tiers}
+                      offersShirts={event.offersShirts}
+                      hosting={event.hosting ?? "own"}
+                      bibsLeft={event.bibsLeft ?? null}
+                      defaultName={another ? "" : state.fullName}
+                      defaultEmail={another ? "" : state.email}
+                      onDone={done}
+                      onNeedsSignIn={() => setPhase("signin")}
+                    />
+                  )}
                 </div>
               </>
             ) : null}
