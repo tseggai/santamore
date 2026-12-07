@@ -48,6 +48,7 @@ export default async function PhotoPage({ params }: { params: Promise<{ locale: 
           eventName={record.event.name}
           eventHref={record.event.isPublished ? `/dogadjaji/${record.event.slug}#photos` : null}
           inGallery={inGallery}
+          defaultCaption={t("caption", { slogan, event: record.event.name })}
         />
       </div>
     </div>

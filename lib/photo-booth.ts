@@ -50,15 +50,14 @@ export function cleanPhotoCode(value: string): string | null {
 
 /**
  * The frames. "white" sets the slogan over the picture, "icon" on a red
- * band at its foot; both lead with the white Santamore icon. "hat" shows the
- * photograph through the icon itself, and "stack" is a pile of instant
- * prints with the hat on its corner.
+ * band at its foot; both lead with the white Santamore icon. "stack" is a
+ * pile of instant prints with the hat on its corner.
  */
-export const FRAME_DESIGNS = ["white", "icon", "hat", "stack"] as const;
+export const FRAME_DESIGNS = ["white", "icon", "stack"] as const;
 export type FrameDesign = (typeof FRAME_DESIGNS)[number];
 
-/** Story (9:16) and post (4:5), in pixels. */
-export const FRAME_SHAPES = { story: { width: 1080, height: 1920 }, post: { width: 1080, height: 1350 } } as const;
+/** Post (4:5) and story (9:16), in pixels; the post comes first because most photographs are posted. */
+export const FRAME_SHAPES = { post: { width: 1080, height: 1350 }, story: { width: 1080, height: 1920 } } as const;
 export type FrameShape = keyof typeof FRAME_SHAPES;
 
 /**

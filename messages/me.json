@@ -573,7 +573,7 @@
       "amount": "Vaš prilog",
       "reference": "Poziv na broj — obavezno",
       "whatNext": "Uplate uparujemo obično u roku od jednog radnog dana i javljamo vam čim to uradimo.",
-      "opsNote": "Vaš prilog ide cilju u cjelini. Sponzori plaćaju događaj i naš tim.",
+      "opsNote": "Vaš prilog ide cilju u cjelini.",
       "introPledge": "Prijavljeni ste za {event} i vaše mjesto je potvrđeno. Hvala vam na prilogu koji ste obećali.",
       "whatNextPledge": "Santamore se registruje i račun u banci je na putu. Čim se otvori, šaljemo ti podatke za uplatu.",
       "introFree": "Prijavljeni ste na {event} i vaše mjesto je potvrđeno."
@@ -842,7 +842,6 @@
     "boothSaved": "Sačuvano",
     "boothSaveFailed": "Čuvanje nije uspjelo. Pokušajte ponovo.",
     "boothTakeTitle": "Sljedeća fotografija",
-    "boothMinor": "Dijete: ova fotografija ne ide u javnu galeriju",
     "boothTake": "Fotografiši",
     "boothSending": "Šaljem…",
     "boothScanTitle": "Skenirajte i preuzmite fotografiju",
@@ -2164,7 +2163,7 @@
     "confirmedTitle": "Prijavljeni ste!",
     "payInstructions": "Vaše mjesto je potvrđeno u svakom slučaju. Prilog od {amount} uplatite prenosom sa pozivom na broj ispod. Uplate uparujemo obično u roku od jednog radnog dana.",
     "payLater": "Vaše mjesto je potvrđeno u svakom slučaju. Obećali ste prilog od {amount}. Naš bankovni račun se otvara; čim bude otvoren, poslaćemo vam podatke za uplatu e-poštom. Vaš poziv na broj: {reference}.",
-    "opsNote": "Vaš prilog ide cilju u cjelini. Sponzori plaćaju događaj i naš tim.",
+    "opsNote": "Vaš prilog ide cilju u cjelini.",
     "paidNote": "Prilog je stigao, hvala. Vidimo se na startu.",
     "noFeeNote": "Vidimo se na startu.",
     "registrationFull": "Događaj je popunjen.",
@@ -2709,7 +2708,6 @@
     "design": {
       "white": "Bijeli",
       "icon": "Crveni",
-      "hat": "Kapa",
       "stack": "Fotografije"
     },
     "shapeLabel": "Format",
@@ -2717,9 +2715,11 @@
       "story": "Priča",
       "post": "Objava"
     },
-    "share": "Podijeli",
     "download": "Sačuvaj fotografiju",
-    "shareUnavailable": "Ovaj pregledač ne može direktno podijeliti fotografiju. Sačuvajte je, pa je objavite iz galerije.",
+    "post": "Objavi",
+    "caption": "{slogan} 🎅 {event}, uz @santamoreofficial #Santamore",
+    "captionCopied": "Opis je kopiran. Nalijepite ga na Instagramu.",
+    "shareUnavailable": "Ovaj pregledač ne može proslijediti fotografiju Instagramu. Sačuvajte je, pa je objavite iz Instagrama.",
     "frameAlt": "Vaša fotografija u Santamore okviru: {slogan}, {event}",
     "delete": "Obriši moju fotografiju",
     "deleteTitle": "Obriši moju fotografiju",

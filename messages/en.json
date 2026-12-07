@@ -573,7 +573,7 @@
       "amount": "Your contribution",
       "reference": "Reference — required",
       "whatNext": "We match transfers usually within one working day and send you a note the moment we do.",
-      "opsNote": "Your contribution goes to the cause in full. Sponsors pay for the event and our team.",
+      "opsNote": "Your contribution goes to the cause in full.",
       "introPledge": "You're registered for {event}, and your place is confirmed. Thank you for the contribution you pledged.",
       "whatNextPledge": "Santamore is being registered and our bank account is on its way. As soon as it opens we'll email you the transfer details.",
       "introFree": "You're registered for {event}, and your place is confirmed."
@@ -842,7 +842,6 @@
     "boothSaved": "Saved",
     "boothSaveFailed": "Could not save. Try again.",
     "boothTakeTitle": "Next photo",
-    "boothMinor": "A child: keep this photo out of the public gallery",
     "boothTake": "Take a photo",
     "boothSending": "Sending…",
     "boothScanTitle": "Scan to get your photo",
@@ -2164,7 +2163,7 @@
     "confirmedTitle": "You're in!",
     "payInstructions": "Your place is confirmed either way. To send your contribution of {amount}, transfer it with the reference below. We match transfers usually within one working day.",
     "payLater": "Your place is confirmed either way. You pledged {amount}. Our bank account is being opened; as soon as it is, we will email you the transfer details. Your reference: {reference}.",
-    "opsNote": "Your contribution goes to the cause in full. Sponsors pay for the event and our team.",
+    "opsNote": "Your contribution goes to the cause in full.",
     "paidNote": "Contribution received, thank you. See you at the start line.",
     "noFeeNote": "See you at the start line.",
     "registrationFull": "The event is full.",
@@ -2709,7 +2708,6 @@
     "design": {
       "white": "White",
       "icon": "Red",
-      "hat": "Hat",
       "stack": "Prints"
     },
     "shapeLabel": "Shape",
@@ -2717,9 +2715,11 @@
       "story": "Story",
       "post": "Post"
     },
-    "share": "Share",
     "download": "Save the photo",
-    "shareUnavailable": "This browser can't share a photo directly. Save it, then post it from your gallery.",
+    "post": "Post",
+    "caption": "{slogan} 🎅 {event} with @santamoreofficial #Santamore",
+    "captionCopied": "Caption copied. Paste it in Instagram.",
+    "shareUnavailable": "This browser can't hand a photo to Instagram. Save it, then post it from Instagram.",
     "frameAlt": "Your photo in a Santamore frame: {slogan}, {event}",
     "delete": "Delete my photo",
     "deleteTitle": "Delete my photo",
