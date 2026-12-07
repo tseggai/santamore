@@ -12,7 +12,7 @@ import type { GalleryImage } from "@/components/gallery/GalleryGrid";
 import { PublicGallery } from "@/components/gallery/PublicGallery";
 import { ShareButton } from "@/components/ShareButton";
 import { galleryImageUrl } from "@/lib/storage";
-import { activeTiers, tierSeatsLeft, tiersFor, type EventDistance, type EventTier, type TierTaken } from "@/lib/events";
+import { EVENT_TIME_ZONE, activeTiers, placesRunningLow, tierSeatsLeft, tiersFor, type EventDistance, type EventTier, type TierTaken } from "@/lib/events";
 import { formatCents } from "@/lib/money";
 import { Link } from "@/i18n/navigation";
 import { htmlLang, type Locale } from "@/i18n/routing";
@@ -59,6 +59,11 @@ export interface EventView {
   tier_taken?: TierTaken;
   offers_shirts?: boolean;
   going_count?: number;
+  /** A gathering: how many people the event takes, and how many places are taken (guests included). */
+  capacity?: number | null;
+  places_taken?: number;
+  /** Who the cause of this event is for, by name (v_public_beneficiaries). */
+  beneficiaries?: { id: string; name: string }[];
   /** Public cause the event raises for; without one there are no fundraising pages. */
   campaign_slug?: string | null;
   campaign_title?: string | null;
@@ -95,8 +100,10 @@ const secondary =
 /**
  * The public event page — shared with the admin preview so what staff see
  * while editing is exactly what visitors get. The page walks a visitor
- * from what the event is, to the facts, to the two ways in (take part,
- * raise money), then the details. `preview` renders links inert.
+ * from what the event is, to the facts, to the way in, then the details.
+ * A race or a challenge has two ways in (take part, raise money); a
+ * gathering has one, reserving a place, with the beneficiaries beside it
+ * (owner decision 2026-12-07). `preview` renders links inert.
  */
 export function EventPageView({
   event,
@@ -114,9 +121,9 @@ export function EventPageView({
   const tDonate = useTranslations("donate");
   const locale = useLocale() as Locale;
   const lang = htmlLang(locale);
-  const dateFormat = new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric" });
-  const timeFormat = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit" });
-  const weekdayFormat = new Intl.DateTimeFormat(lang, { weekday: "long" });
+  const dateFormat = new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric", timeZone: EVENT_TIME_ZONE });
+  const timeFormat = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", timeZone: EVENT_TIME_ZONE });
+  const weekdayFormat = new Intl.DateTimeFormat(lang, { weekday: "long", timeZone: EVENT_TIME_ZONE });
   const fmt = (iso: string | null) => (iso ? dateFormat.format(new Date(iso)) : "—");
 
   const opensAt = event.registration_opens_at ? new Date(event.registration_opens_at).getTime() : null;
@@ -139,11 +146,12 @@ export function EventPageView({
           <span className="min-w-0 flex-1">
             {tier.label}
             {tier.until ? <span className="ml-2 text-[13px] text-black/55">{t("tierUntil", { date: fmt(tier.until) })}</span> : null}
-            {tier.seats || tier.table_seats ? (
+            {tier.table_seats || tierSeatsLeft(tier, taken) === 0 || placesRunningLow(tierSeatsLeft(tier, taken), tier.seats) ? (
               <span className="block text-[14px] text-black/60">
                 {[
                   tier.table_seats ? t("tierTables", { count: tier.table_seats }) : null,
-                  tier.seats ? (tierSeatsLeft(tier, taken) === 0 ? t("tierFull") : t("tierSeatsOf", { left: tierSeatsLeft(tier, taken) ?? 0, seats: tier.seats })) : null,
+                  // how many places a tier has is ours to know; the number left is said only near the end
+                  tierSeatsLeft(tier, taken) === 0 ? t("tierFull") : placesRunningLow(tierSeatsLeft(tier, taken), tier.seats) ? t("seatsLeft", { count: tierSeatsLeft(tier, taken) ?? 0 }) : null,
                 ].filter(Boolean).join(" · ")}
               </span>
             ) : null}
@@ -237,6 +245,11 @@ export function EventPageView({
   // A gathering with tickets is a place to reserve, not a head count: the button and the lines beside it say so.
   const ticketed = event.kind === "social" && tiersToday.length > 0;
   const goingCta = ticketed ? t("reserveCta") : t("goingCta");
+  const gathering = event.kind === "social";
+  // A gathering with a number of places: nothing is said about them until few are left.
+  const placesLeft = gathering && typeof event.capacity === "number" && event.capacity > 0 ? Math.max(0, event.capacity - (event.places_taken ?? 0)) : null;
+  const beneficiaries = gathering ? (event.beneficiaries ?? []) : [];
+  const besideWayIn = gathering ? beneficiaries.length > 0 : Boolean(event.campaign_slug);
   const raceCta = external ? (withOrganizer ? t("runForUsCta") : t("registerCta")) : t("registerCta");
   const organizerCta = organizer ? t("registerWithCta", { name: organizer }) : t("organizerLink");
 
@@ -253,7 +266,7 @@ export function EventPageView({
             name: event.name,
             kind: event.kind,
             distances: event.distances.map((d) => d.name),
-            tiers: tiersToday.map((tier) => ({ label: tier.label, amountCents: tier.amount_cents, until: tier.until ?? null, distance: tier.distance ?? null, seatsLeft: tierSeatsLeft(tier, taken), tableSeats: tier.table_seats ?? null })),
+            tiers: tiersToday.map((tier) => ({ label: tier.label, amountCents: tier.amount_cents, until: tier.until ?? null, distance: tier.distance ?? null, seatsLeft: tierSeatsLeft(tier, taken), seats: tier.seats ?? null, tableSeats: tier.table_seats ?? null })),
             offersShirts: Boolean(event.offers_shirts),
             hosting: external ? "external" : "own",
             externalUrl: event.external_url ?? null,
@@ -281,7 +294,7 @@ export function EventPageView({
         {daysLeft !== null && daysLeft > 0 && daysLeft <= 60 ? <> · {t("daysLeft", { count: daysLeft })}</> : null}
         {finished ? <> · {t("finished")}</> : null}
       </p>
-      <h1 className="type-display mt-2 text-4xl leading-[1.05] sm:text-5xl">{event.name || "…"}</h1>
+      <h1 className="type-display mt-2 text-balance text-[28px] leading-[1.1] sm:text-4xl">{event.name || "…"}</h1>
       {event.description ? (
         <p className="mt-4 max-w-2xl whitespace-pre-line text-[17px] leading-relaxed text-black/80">{event.description}</p>
       ) : null}
@@ -305,7 +318,7 @@ export function EventPageView({
         {event.kind === "race" && event.distances.length > 0
           ? fact(t("factDistances"), <a href="#distances" className="underline-offset-2 hover:underline">{t("distancesCount", { count: event.distances.length })}</a>)
           : null}
-        {event.kind === "social" && (event.going_count ?? 0) > 0 ? fact(t("factGoing"), t("goingCount", { count: event.going_count ?? 0 })) : null}
+        {placesLeft === 0 && !finished ? fact(t("factPlaces"), t("placesFull")) : placesRunningLow(placesLeft, event.capacity) && !finished ? fact(t("factPlaces"), t("placesFewLeft", { count: placesLeft ?? 0 })) : null}
         {external && organizer ? fact(t("factOrganizer"), organizer) : null}
         {event.kind === "challenge" && event.perks && event.perks.length > 0
           ? fact(t("factRewards"), t("rewardsCount", { count: event.perks.length }))
@@ -314,13 +327,14 @@ export function EventPageView({
 
       {rewards}
 
-      {/* 3 — the two ways in. A challenge's way in is an action (sign in,
-          connect Strava), so it sits on a dark surface, apart from the facts. */}
+      {/* 3 — the way in. A challenge's way in is an action (sign in,
+          connect Strava), so it sits on a dark surface, apart from the facts.
+          A gathering has the one way, with who it is for beside it. */}
       <div className={`mt-6 rounded-lg p-5 sm:p-6 ${dark ? "bg-sea text-paper" : "bg-mist"}`}>
-        <div className={`grid gap-4 ${event.campaign_slug ? "sm:grid-cols-2" : ""}`}>
+        <div className={`grid gap-6 ${besideWayIn ? "sm:grid-cols-2" : ""}`}>
           <div>
-            <p className={`type-eyebrow ${dark ? "text-paper/70" : "text-sea/80"}`}>{event.campaign_slug ? t("waysInHeading") : t("wayInHeading")}</p>
-            <p className="mt-3 text-[16px] font-bold">
+            {gathering ? null : <p className={`type-eyebrow ${dark ? "text-paper/70" : "text-sea/80"}`}>{event.campaign_slug ? t("waysInHeading") : t("wayInHeading")}</p>}
+            <p className={`${gathering ? "" : "mt-3 "}text-[16px] font-bold`}>
               {ticketed ? t("wayReserve") : event.kind === "social" ? t("wayGoing") : event.kind === "challenge" ? t("wayJoin") : withOrganizer ? t("wayRunOrganizer") : external ? t("wayRunTeam") : t("wayRun")}
             </p>
             <p className={`mt-1 text-[14.5px] leading-relaxed ${dark ? "text-paper/75" : "text-black/65"}`}>
@@ -359,7 +373,18 @@ export function EventPageView({
               )}
             </div>
           </div>
-          {event.campaign_slug ? (
+          {gathering ? (
+            beneficiaries.length > 0 ? (
+              <div>
+                <p className="type-eyebrow text-sea/80">{t("beneficiariesEyebrow")}</p>
+                <ul className="mt-3 space-y-1.5 text-[15.5px] font-semibold leading-snug">
+                  {beneficiaries.map((beneficiary) => (
+                    <li key={beneficiary.id}>{beneficiary.name}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null
+          ) : event.campaign_slug ? (
             <div>
               <p className={`type-eyebrow ${dark ? "text-paper/70" : "text-sea/80"}`}>{t("causeEyebrow")}</p>
               {finished ? (
@@ -434,7 +459,7 @@ export function EventPageView({
         <section className="mt-10">
           <h2 className="type-display text-2xl">{event.kind === "social" ? t("ticketsHeading") : t("tiersHeading")}</h2>
           {withOrganizer ? <p className="mt-2 text-[14px] text-black/60">{t("tiersOrganizerNote", { organizer: organizer || t("theOrganizer") })}</p> : null}
-          {!withOrganizer ? <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-black/65">{t("contributionNote")}</p> : null}
+          {!withOrganizer ? <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-black/65">{gathering ? t("reservationNote") : t("contributionNote")}</p> : null}
           <div className={ticketed && registrationState === "open" && !preview ? "max-w-xl" : "max-w-md"}>{tierList(tiersShown, ticketed && registrationState === "open" && !preview)}</div>
           {event.offers_shirts ? <p className="mt-3 text-[14px] text-black/60">{t("shirtsNote")}</p> : null}
         </section>

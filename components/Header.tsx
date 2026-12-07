@@ -46,6 +46,8 @@ export default function Header({ notice = null }: { notice?: string | null }) {
   const overHero = pathname === "/";
   // On a fundraiser's page the header gives to that page, not to the cause at large.
   const giveTo = donateFromPath(pathname);
+  // An event page has one thing to do: reserve a place. A second red button in the header reads as the way in.
+  const onEventPage = /^\/dogadjaji\/[^/]+/.test(pathname);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -101,13 +103,15 @@ export default function Header({ notice = null }: { notice?: string | null }) {
           </Link>
           {/* the language is one tap away on every size; on a phone it sits before Donate */}
           <LocaleSwitcher variant={glass ? "dark" : "light"} />
-          <DonateButton
-            request={giveTo.request}
-            href={giveTo.href}
-            className="rounded-lg bg-red px-4 py-2 text-sm font-bold text-paper transition-colors hover:bg-red-dark"
-          >
-            {t(isPledgeMode() ? "nav.pledge" : "nav.donate")}
-          </DonateButton>
+          {onEventPage ? null : (
+            <DonateButton
+              request={giveTo.request}
+              href={giveTo.href}
+              className="rounded-lg bg-red px-4 py-2 text-sm font-bold text-paper transition-colors hover:bg-red-dark"
+            >
+              {t(isPledgeMode() ? "nav.pledge" : "nav.donate")}
+            </DonateButton>
+          )}
           {/* phone: everything else behind one button */}
           <MobileMenu
             items={NAV_ITEMS.map((item) => ({ href: item.href, label: t(`nav.${item.key}`) }))}

@@ -79,7 +79,10 @@ export default async function EventPage({
   } = await extras.auth.getUser();
   // Only a tier with a number of places needs its count; the view is absent until migration 0092, and then nothing is shown.
   const tiers = parseTiers(event.price_tiers);
-  const [{ data: perkRows }, { data: sponsorRows }, { data: galleryRows }, { data: stravaRow }, { data: progressRow }, { data: seatRows }] = await Promise.all([
+  const campaignSlug = (event as { campaign_slug?: string | null }).campaign_slug ?? null;
+  const capacity = (event as { capacity?: number | null }).capacity ?? null;
+  const gathering = event.kind === "social";
+  const [{ data: perkRows }, { data: sponsorRows }, { data: galleryRows }, { data: stravaRow }, { data: progressRow }, { data: seatRows }, { data: beneficiaryRows }, { data: placesRow }] = await Promise.all([
     extras.from("v_public_perk_challenges").select("*").eq("event_slug", slug),
     extras.from("v_public_sponsors").select("id, name, website").eq("event_slug", slug),
     extras.from("v_public_gallery").select("id, storage_path, caption, credit, event_slug, event_name, event_starts_at").eq("event_slug", slug).order("sort_order", { ascending: true }).limit(120),
@@ -87,6 +90,12 @@ export default async function EventPage({
     // the live figures the share card carries (sums over the money views)
     extras.from("v_public_event_progress").select("raised_cents, goal_cents, donor_count, today_cents, event_day_cents").eq("event_slug", slug).maybeSingle(),
     tiers.some((tier) => tier.seats) ? extras.from("v_public_event_tier_seats").select("tier_label, taken").eq("event_id", event.id) : Promise.resolve({ data: null }),
+    // a gathering names who its cause is for
+    gathering && campaignSlug
+      ? extras.from("v_public_beneficiaries").select("id, name").eq("campaign_slug", campaignSlug).order("sort_order").order("name").limit(50)
+      : Promise.resolve({ data: null }),
+    // places taken, to say when few are left; the view is absent until migration 0096, and then nothing is said
+    gathering && capacity ? extras.from("v_public_event_places").select("taken").eq("event_id", event.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const tierTaken: TierTaken = Object.fromEntries(((seatRows ?? []) as { tier_label: string; taken: number }[]).map((row) => [row.tier_label, Number(row.taken)]));
   const progress: EventProgress | null = progressRow
@@ -160,8 +169,11 @@ export default async function EventPage({
     cover_path: (event as { cover_path?: string | null }).cover_path ?? null,
     offers_shirts: Boolean((event as { offers_shirts?: boolean }).offers_shirts),
     going_count: Number((event as { going_count?: number }).going_count ?? 0),
+    capacity,
+    places_taken: Number((placesRow as { taken?: number } | null)?.taken ?? 0),
+    beneficiaries: ((beneficiaryRows ?? []) as { id: string; name: string }[]).map((row) => ({ id: row.id, name: row.name })),
     join: { signedIn: Boolean(user), stravaConnected: Boolean(stravaRow) },
-    campaign_slug: (event as { campaign_slug?: string | null }).campaign_slug ?? null,
+    campaign_slug: campaignSlug,
     campaign_title: (event as { campaign_title?: string | null }).campaign_title ?? null,
     hosting: ((event as { hosting?: "own" | "external" }).hosting ?? "own"),
     external_url: (event as { external_url?: string | null }).external_url ?? null,
