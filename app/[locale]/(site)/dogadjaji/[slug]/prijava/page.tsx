@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
@@ -53,6 +53,9 @@ export default async function EventRegistrationPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
+
+  // A gathering takes a registration without an account: the event page's overlay does that.
+  if (!user && event.kind === "social") redirect(`/${locale}/dogadjaji/${event.slug}?prijava=1`);
 
   if (!user) {
     return (
@@ -148,6 +151,7 @@ export default async function EventRegistrationPage({
     amountCents: tier.amount_cents,
     until: tier.until ?? null,
     seatsLeft: tierSeatsLeft(tier, taken),
+    seats: tier.seats ?? null,
     tableSeats: tier.table_seats ?? null,
   }));
   const bibsLeft = external && !withOrganizer && event.bib_policy === "we_buy" ? Math.max(0, (event.bib_capacity ?? 0) - (event.bibs_claimed ?? 0)) : null;

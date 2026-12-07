@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_CONTRIBUTION_CENTS, activeTiers, distanceNames, eventEnded, isContribution, parseDistances, parseTiers, placesByTier, tierSeatsLeft, tierWithoutRoom, tiersFor, wholeTableFree } from "@/lib/events";
+import { MAX_CONTRIBUTION_CENTS, activeTiers, distanceNames, eventEnded, isContribution, parseDistances, parseTiers, placesByTier, placesRunningLow, tierSeatsLeft, tierWithoutRoom, tiersFor, wholeTableFree } from "@/lib/events";
 
 describe("price tiers", () => {
   it("keeps a valid until date and drops a malformed one", () => {
@@ -110,5 +110,24 @@ describe("eventEnded", () => {
     expect(eventEnded({ starts_at: "2026-12-07T23:00:00Z", ends_at: null }, now)).toBe(true);
     expect(eventEnded({ starts_at: "2026-12-10T10:00:00Z" }, now)).toBe(false);
     expect(eventEnded({ starts_at: null }, now)).toBe(false);
+  });
+});
+
+describe("placesRunningLow", () => {
+  it("stays quiet while there is room, and with no limit", () => {
+    expect(placesRunningLow(30, 40)).toBe(false);
+    expect(placesRunningLow(9, 40)).toBe(false);
+    expect(placesRunningLow(null, 40)).toBe(false);
+    expect(placesRunningLow(2, null)).toBe(false);
+  });
+
+  it("speaks up for the last fifth, or the last three", () => {
+    expect(placesRunningLow(8, 40)).toBe(true);
+    expect(placesRunningLow(3, 8)).toBe(true);
+    expect(placesRunningLow(4, 8)).toBe(false);
+  });
+
+  it("leaves a full event to say it is full", () => {
+    expect(placesRunningLow(0, 40)).toBe(false);
   });
 });

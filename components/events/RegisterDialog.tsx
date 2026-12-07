@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { fetchRegistrationState, type RegistrationState } from "@/app/[locale]/(site)/dogadjaji/actions";
+import { fetchRegistrationState, type RegisterResult, type RegistrationConfirmation, type RegistrationState } from "@/app/[locale]/(site)/dogadjaji/actions";
 import { SignInForm } from "@/components/admin/SignInForm";
 import { SepaPanel } from "@/components/donate/SepaPanel";
 import { RegistrationForm, type TierOption } from "@/components/events/RegistrationForm";
@@ -25,7 +25,7 @@ export interface RegisterEvent {
   maxGuests?: number;
 }
 
-type Phase = "closed" | "loading" | "signin" | "form" | "list";
+type Phase = "closed" | "loading" | "signin" | "form" | "list" | "done" | "already";
 
 const ASK = "santamore:register";
 
@@ -35,9 +35,11 @@ export function askToRegister(slug: string, tier: string | null): void {
 }
 
 /**
- * Registration on top of the event page: sign in if needed, the form,
- * then the summary with the transfer details — all without leaving the
- * page. A plain link to /prijava stays as the no-script fallback.
+ * Registration on top of the event page: the form, then the summary with
+ * the transfer details — all without leaving the page. A gathering asks
+ * for no account: a name and an email reserve the place, and the summary
+ * is the one the form hands back. A race asks the person to sign in first.
+ * A plain link to /prijava stays as the no-script fallback.
  */
 export function RegisterDialog({ event, label, className }: { event: RegisterEvent; label: string; className: string }) {
   const t = useTranslations("events");
@@ -50,6 +52,9 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
   const [another, setAnother] = useState(false);
   // The tier chosen on the page, when the overlay was opened from a row of the list.
   const [tier, setTier] = useState<string | null>(null);
+  // What someone without an account has just registered.
+  const [confirmation, setConfirmation] = useState<RegistrationConfirmation | null>(null);
+  const noAccountNeeded = event.kind === "social";
 
   const load = useCallback(async () => {
     setPhase("loading");
@@ -59,8 +64,20 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
       return;
     }
     setState(next);
-    setPhase(!next.signedIn ? "signin" : next.registrations.length > 0 ? "list" : "form");
-  }, [event.slug]);
+    setPhase(!next.signedIn ? (noAccountNeeded ? "form" : "signin") : next.registrations.length > 0 ? "list" : "form");
+  }, [event.slug, noAccountNeeded]);
+
+  const done = (result: RegisterResult) => {
+    // With an account the list is read back; without one the form's answer is all there is.
+    if (state?.signedIn) {
+      router.refresh();
+      void load();
+      return;
+    }
+    setConfirmation(result.confirmation ?? null);
+    setPhase(result.confirmation ? "done" : "already");
+    router.refresh();
+  };
 
   const open = () => {
     setAnother(false);
@@ -168,11 +185,69 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
                     initialTier={tier}
                     defaultName={another ? "" : state.fullName}
                     defaultEmail={another ? "" : state.email}
-                    onDone={() => {
-                      router.refresh();
-                      void load();
-                    }}
+                    onDone={done}
+                    onNeedsSignIn={() => setPhase("signin")}
                   />
+                </div>
+              </>
+            ) : null}
+
+            {phase === "already" ? (
+              <>
+                <h2 className="type-display mt-2 text-3xl">{t("alreadyTitle")}</h2>
+                <p className="mt-3 text-[15.5px] leading-relaxed text-black/75">{t("alreadyBody")}</p>
+                <button type="button" onClick={close} className="mt-5 rounded-lg bg-mist px-4 py-2.5 text-[14.5px] font-semibold transition-colors hover:bg-mist-2">
+                  {t("close")}
+                </button>
+              </>
+            ) : null}
+
+            {phase === "done" && confirmation && state ? (
+              <>
+                <h2 className="type-display mt-2 text-3xl">{t("confirmedTitle")}</h2>
+                <div className="mt-5 rounded-lg bg-mist p-4">
+                  <p className="text-[16px] font-bold">{confirmation.name}</p>
+                  <p className="mt-0.5 text-[14.5px] text-black/65">
+                    {[confirmation.tierLabel, confirmation.amountDueCents > 0 ? money(confirmation.amountDueCents) : null].filter(Boolean).join(" · ")}
+                  </p>
+                  {confirmation.guests.length > 0 ? (
+                    <ul className="mt-1.5 space-y-0.5 text-[14px] text-black/70">
+                      {confirmation.guests.map((guest, index) => (
+                        <li key={index}>
+                          + {guest.name ?? t("seatUnnamed")}
+                          {guest.tierLabel ? <span className="text-black/50"> · {guest.tierLabel}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {confirmation.amountDueCents > 0 && !hasBankDetails(state.bank) ? (
+                    <p className="mt-3 text-[14.5px] leading-relaxed text-black/70">{t("payLater", { amount: money(confirmation.amountDueCents), reference: confirmation.reference })}</p>
+                  ) : confirmation.amountDueCents > 0 ? (
+                    <>
+                      <p className="mt-3 text-[14.5px] leading-relaxed text-black/70">{t("payInstructions", { amount: money(confirmation.amountDueCents) })}</p>
+                      <div className="mt-3">
+                        <SepaPanel locale={locale} bank={state.bank} reference={confirmation.reference} amountCents={confirmation.amountDueCents} monthly={false} />
+                      </div>
+                    </>
+                  ) : (
+                    <p className="mt-3 rounded-lg bg-paper px-4 py-3 text-[14.5px] text-sea">{t("seeYouThere")}</p>
+                  )}
+                </div>
+                <p className="mt-4 text-[14px] leading-relaxed text-black/65">{t("confirmationSent", { email: confirmation.email })}</p>
+                <div className="mt-5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAnother(true);
+                      setPhase("form");
+                    }}
+                    className="rounded-lg bg-ink px-5 py-2.5 text-[14.5px] font-bold text-paper transition-opacity hover:opacity-90"
+                  >
+                    {t("registerAnother")}
+                  </button>
+                  <button type="button" onClick={close} className="rounded-lg bg-mist px-4 py-2.5 text-[14.5px] font-semibold transition-colors hover:bg-mist-2">
+                    {t("close")}
+                  </button>
                 </div>
               </>
             ) : null}
