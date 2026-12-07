@@ -3,7 +3,7 @@ import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import type { LeaderboardEntry } from "@/components/Leaderboard";
-import { EventPageView, type EventProgress, type EventView } from "@/components/events/EventPageView";
+import { EventPageView, type EventView } from "@/components/events/EventPageView";
 import { parseDistances, parseTiers, type TierTaken } from "@/lib/events";
 import { toGalleryImages, type PublicGalleryRow } from "@/lib/gallery";
 import {
@@ -82,13 +82,11 @@ export default async function EventPage({
   const campaignSlug = (event as { campaign_slug?: string | null }).campaign_slug ?? null;
   const capacity = (event as { capacity?: number | null }).capacity ?? null;
   const gathering = event.kind === "social";
-  const [{ data: perkRows }, { data: sponsorRows }, { data: galleryRows }, { data: stravaRow }, { data: progressRow }, { data: seatRows }, { data: beneficiaryRows }, { data: placesRow }] = await Promise.all([
+  const [{ data: perkRows }, { data: sponsorRows }, { data: galleryRows }, { data: stravaRow }, { data: seatRows }, { data: beneficiaryRows }, { data: placesRow }] = await Promise.all([
     extras.from("v_public_perk_challenges").select("*").eq("event_slug", slug),
     extras.from("v_public_sponsors").select("id, name, website").eq("event_slug", slug),
     extras.from("v_public_gallery").select("id, storage_path, caption, credit, event_slug, event_name, event_starts_at").eq("event_slug", slug).order("sort_order", { ascending: true }).limit(120),
     user ? extras.from("strava_connections").select("user_id").eq("user_id", user.id).maybeSingle() : Promise.resolve({ data: null }),
-    // the live figures the share card carries (sums over the money views)
-    extras.from("v_public_event_progress").select("raised_cents, goal_cents, donor_count, today_cents, event_day_cents").eq("event_slug", slug).maybeSingle(),
     tiers.some((tier) => tier.seats) ? extras.from("v_public_event_tier_seats").select("tier_label, taken").eq("event_id", event.id) : Promise.resolve({ data: null }),
     // a gathering names who its cause is for
     gathering && campaignSlug
@@ -98,16 +96,6 @@ export default async function EventPage({
     gathering && capacity ? extras.from("v_public_event_places").select("taken").eq("event_id", event.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   const tierTaken: TierTaken = Object.fromEntries(((seatRows ?? []) as { tier_label: string; taken: number }[]).map((row) => [row.tier_label, Number(row.taken)]));
-  const progress: EventProgress | null = progressRow
-    ? {
-        raisedCents: Number(progressRow.raised_cents ?? 0),
-        goalCents: progressRow.goal_cents === null ? null : Number(progressRow.goal_cents),
-        donorCount: Number(progressRow.donor_count ?? 0),
-        todayCents: Number(progressRow.today_cents ?? 0),
-        eventDayCents: Number(progressRow.event_day_cents ?? 0),
-      }
-    : null;
-
   // Challenge standings, ranked by the event's declared metric.
   let challengeEntries: LeaderboardEntry[] = [];
   if (event.kind === "challenge" && event.challenge_metric) {
@@ -184,7 +172,6 @@ export default async function EventPage({
     bibs_claimed: Number((event as { bibs_claimed?: number }).bibs_claimed ?? 0),
     max_guests: Number((event as { max_guests?: number }).max_guests ?? 0),
     gallery: toGalleryImages((galleryRows ?? []) as PublicGalleryRow[]),
-    progress,
   };
 
   return (
