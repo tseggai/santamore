@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { registerForEvent, type RegisterResult } from "@/app/[locale]/(site)/dogadjaji/actions";
-import { MAX_CONTRIBUTION_CENTS, placesByTier, placesRunningLow } from "@/lib/events";
+import { MAX_CONTRIBUTION_CENTS } from "@/lib/events";
 import { centsToEuros, formatCents, parseEurosToCents, type Cents } from "@/lib/money";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
@@ -28,25 +28,15 @@ export interface TierOption {
   tableSeats?: number | null;
 }
 
-interface GuestRow {
-  name: string;
-  tierLabel: string;
-}
-
 /**
- * Who is taking part (the account holder by default, or anyone they
- * register; for a gathering, anyone at all, with no account), what they
- * chose, and — for races and challenges — the waiver. Shirt size appears
- * only when the event hands out shirts.
+ * Registering for a race: who is taking part (the account holder by
+ * default, or anyone they register), what they chose, and the waiver.
+ * Shirt size appears only when the event hands out shirts. A gathering has
+ * its own form (ReservationForm).
  *
  * Entry is by voluntary contribution. A tier is the amount we suggest; the
  * field below it holds what the participant gives, pre-filled with the
  * suggestion and free to change, zero included. Zero is never an error.
- *
- * A gathering's tier may have a number of places and a table size. Then the
- * tier shows what is left, a full tier cannot be chosen, and a party may
- * take a whole table at once: one amount for the table, the names of the
- * others now or later.
  */
 export function RegistrationForm({
   eventSlug,
@@ -56,8 +46,6 @@ export function RegistrationForm({
   offersShirts,
   hosting = "own",
   bibsLeft = null,
-  maxGuests = 0,
-  initialTier = null,
   defaultName,
   defaultEmail,
   onDone,
@@ -72,10 +60,6 @@ export function RegistrationForm({
   hosting?: "own" | "external";
   /** How many of our bibs remain; null when we buy none. */
   bibsLeft?: number | null;
-  /** A gathering: how many people this member may bring. */
-  maxGuests?: number;
-  /** The tier the form opens on, when the person chose one on the event page. */
-  initialTier?: string | null;
   defaultName: string;
   defaultEmail: string;
   /** Overlay mode: called after a successful registration instead of navigating. */
@@ -95,7 +79,7 @@ export function RegistrationForm({
   const [shirtSize, setShirtSize] = useState<(typeof SIZES)[number]>("M");
   // The prices on offer for the chosen distance (a price without a distance is for all).
   const tiersHere = tiers.filter((tier) => !tier.distance || tier.distance === (distance || null));
-  const [tierLabel, setTierLabel] = useState((tiersHere.find((tier) => tier.label === initialTier && tier.seatsLeft !== 0) ?? tiersHere.find((tier) => tier.seatsLeft !== 0) ?? tiersHere[0])?.label ?? "");
+  const [tierLabel, setTierLabel] = useState(tiersHere[0]?.label ?? "");
   const chooseDistance = (next: string) => {
     setDistance(next);
     const offered = tiers.filter((tier) => !tier.distance || tier.distance === next);
@@ -103,26 +87,10 @@ export function RegistrationForm({
   };
   const [accepted, setAccepted] = useState(false);
   const [needsBib, setNeedsBib] = useState(false);
-  const [guests, setGuests] = useState<GuestRow[]>([]);
   const [state, setState] = useState<"idle" | "busy" | "error" | "closed" | "full" | "tierFull" | "bibsGone" | "tooMany">("idle");
   // People never see this field; a script that fills every input does.
   const [website, setWebsite] = useState("");
-  const tierPrice = (label: string) => tiers.find((tier) => tier.label === label)?.amountCents ?? 0;
-  // A gathering's table plan: the chosen tier may be taken a seat at a time or as a whole table.
-  const chosenTier = tiers.find((tier) => tier.label === tierLabel);
-  const tableSeats = kind === "social" ? (chosenTier?.tableSeats ?? null) : null;
-  const tableFree = tableSeats !== null && (chosenTier?.seatsLeft == null || chosenTier.seatsLeft >= tableSeats);
-  const [wantsTable, setWantsTable] = useState(false);
-  const asTable = wantsTable && tableFree && tableSeats !== null;
-  const [tableNames, setTableNames] = useState<string[]>([]);
-  const tableGuests = asTable ? Array.from({ length: tableSeats - 1 }, (_, index) => tableNames[index] ?? "") : [];
-  // The suggestion for the whole party; the one amount field covers them all.
-  const suggestedCents = asTable
-    ? tierPrice(tierLabel) * tableSeats
-    : tierPrice(tierLabel) + guests.reduce((sum, guest) => sum + tierPrice(guest.tierLabel), 0);
-  // A tier with a number of places takes no more people than it has left.
-  const wanted = asTable ? { [tierLabel]: tableSeats } : placesByTier([tierLabel, ...guests.map((guest) => guest.tierLabel)]);
-  const noRoom = kind === "social" ? tiers.find((tier) => tier.seatsLeft != null && (wanted[tier.label] ?? 0) > tier.seatsLeft) : undefined;
+  const suggestedCents = tiers.find((tier) => tier.label === tierLabel)?.amountCents ?? 0;
   // null = "follow the suggestion"; a string once the participant has typed their own amount.
   const [amountText, setAmountText] = useState<string | null>(null);
   const amountShown = amountText ?? centsToEuros(suggestedCents).replace(/\.00$/, "");
@@ -130,13 +98,11 @@ export function RegistrationForm({
   const amountValid = contributionCents !== null && contributionCents <= MAX_CONTRIBUTION_CENTS;
   const money = (cents: number) => formatCents(cents, locale, { trimWholeCents: true });
   const tierText = (tier: TierOption) =>
-    `${tier.label} — ${money(tier.amountCents)}${tier.until ? ` (${t("tierUntil", { date: tier.until })})` : ""}${
-      tier.seatsLeft === 0 ? ` · ${t("tierFull")}` : placesRunningLow(tier.seatsLeft ?? null, tier.seats) ? ` · ${t("seatsLeft", { count: tier.seatsLeft ?? 0 })}` : ""
-    }`;
+    `${tier.label} — ${money(tier.amountCents)}${tier.until ? ` (${t("tierUntil", { date: tier.until })})` : ""}`;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!accepted || !amountValid || noRoom) return;
+    if (!accepted || !amountValid) return;
     setState("busy");
     const result = await registerForEvent({
       eventSlug,
@@ -150,13 +116,8 @@ export function RegistrationForm({
       participantPhone: phone,
       locale,
       needsBib: needsBib && bibsLeft !== null && bibsLeft > 0,
-      guests:
-        kind !== "social"
-          ? []
-          : asTable
-            ? tableGuests.filter((guestName) => guestName.trim().length >= 2).map((guestName) => ({ name: guestName, tierLabel }))
-            : guests.filter((guest) => guest.name.trim()),
-      wholeTable: asTable,
+      guests: [],
+      wholeTable: false,
       website,
     }).catch((): RegisterResult => ({ ok: false, error: "server" }));
     if (result.ok) {
@@ -175,14 +136,14 @@ export function RegistrationForm({
   };
 
   const fieldClass =
-    "mt-1 w-full rounded-lg border-[1.5px] border-line bg-paper px-3.5 py-3 text-[16px] outline-none focus:border-sea";
+    "mt-1 w-full rounded-lg border-[1.5px] border-line bg-paper px-3.5 py-3 text-[16px] outline-none placeholder:text-black/45 focus:border-sea";
   const labelClass = "text-[14px] font-semibold";
 
   return (
     <form onSubmit={submit} className="max-w-lg space-y-4">
       <div>
-        <label htmlFor="regName" className={labelClass}>{t("participantName")}</label>
-        <input id="regName" type="text" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={fieldClass} />
+        <label htmlFor="regName" className="sr-only">{t("participantName")}</label>
+        <input id="regName" type="text" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("participantName")} className={`${fieldClass} mt-0`} />
       </div>
       {/* off screen and out of the tab order: for scripts only */}
       <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
@@ -191,12 +152,12 @@ export function RegistrationForm({
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="regEmail" className={labelClass}>{t("participantEmail")}</label>
-          <input id="regEmail" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={fieldClass} />
+          <label htmlFor="regEmail" className="sr-only">{t("participantEmail")}</label>
+          <input id="regEmail" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("participantEmail")} className={`${fieldClass} mt-0`} />
         </div>
         <div>
-          <label htmlFor="regPhone" className={labelClass}>{t("participantPhone")}</label>
-          <input id="regPhone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={fieldClass} />
+          <label htmlFor="regPhone" className="sr-only">{t("participantPhone")}</label>
+          <input id="regPhone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("participantPhone")} className={`${fieldClass} mt-0`} />
         </div>
       </div>
 
@@ -216,56 +177,12 @@ export function RegistrationForm({
           <label htmlFor="regTier" className={labelClass}>{t("tierLabel")}</label>
           <select id="regTier" value={tierLabel} onChange={(event) => setTierLabel(event.target.value)} className={fieldClass}>
             {tiersHere.map((tier) => (
-              <option key={tier.label} value={tier.label} disabled={tier.seatsLeft === 0}>
+              <option key={tier.label} value={tier.label}>
                 {tierText(tier)}
               </option>
             ))}
           </select>
         </div>
-      ) : null}
-
-      {tableSeats !== null ? (
-        <fieldset>
-          <legend className={labelClass}>{t("seatChoice")}</legend>
-          <div className="mt-1 grid gap-2 sm:grid-cols-2">
-            <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-4 py-3 text-[15px] ${!asTable ? "bg-mist-2 font-semibold" : "bg-mist"}`}>
-              <input type="radio" name="regSeatMode" checked={!asTable} onChange={() => setWantsTable(false)} className="h-4 w-4 accent-sea" />
-              {t("seatOne")}
-            </label>
-            <label className={`flex items-center gap-2.5 rounded-lg px-4 py-3 text-[15px] ${asTable ? "bg-mist-2 font-semibold" : "bg-mist"} ${tableFree ? "cursor-pointer" : "text-black/50"}`}>
-              <input type="radio" name="regSeatMode" checked={asTable} disabled={!tableFree} onChange={() => setWantsTable(true)} className="h-4 w-4 accent-sea" />
-              {tableFree ? t("seatTable", { count: tableSeats }) : t("seatTableGone")}
-            </label>
-          </div>
-        </fieldset>
-      ) : null}
-
-      {asTable ? (
-        <fieldset className="rounded-lg bg-mist px-4 py-3">
-          <legend className="px-1 text-[14px] font-semibold">{t("tableNamesHeading")}</legend>
-          <p className="text-[14px] text-black/60">{t("tableNamesHint", { count: tableSeats - 1 })}</p>
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-            {tableGuests.map((guestName, index) => (
-              <li key={index}>
-                <input
-                  type="text"
-                  minLength={2}
-                  maxLength={120}
-                  value={guestName}
-                  onChange={(event) => setTableNames(tableGuests.map((current, i) => (i === index ? event.target.value : current)))}
-                  placeholder={t("tableGuest", { number: index + 1 })}
-                  aria-label={t("tableGuest", { number: index + 1 })}
-                  className={`${fieldClass} mt-0`}
-                />
-              </li>
-            ))}
-          </ul>
-          {tiers.length > 0 ? (
-            <p className="mt-3 text-[14.5px] font-semibold">
-              {t("tableTotal", { count: tableSeats })}: <span className="font-mono tabular-nums">{money(suggestedCents)}</span>
-            </p>
-          ) : null}
-        </fieldset>
       ) : null}
 
       {hosting === "external" && bibsLeft !== null ? (
@@ -280,64 +197,6 @@ export function RegistrationForm({
         ) : (
           <p className="rounded-lg bg-mist px-4 py-3 text-[14px] text-black/65">{t("bibsGone")}</p>
         )
-      ) : null}
-
-      {kind === "social" && maxGuests > 0 && !asTable ? (
-        <fieldset className="rounded-lg bg-mist px-4 py-3">
-          <legend className="px-1 text-[14px] font-semibold">{t("guestsHeading")}</legend>
-          <p className="text-[13.5px] text-black/60">{t("guestsHint", { count: maxGuests })}</p>
-          <ul className="mt-2 space-y-2">
-            {guests.map((guest, index) => (
-              <li key={index} className="flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  required
-                  minLength={2}
-                  value={guest.name}
-                  onChange={(event) => setGuests((rows) => rows.map((row, i) => (i === index ? { ...row, name: event.target.value } : row)))}
-                  placeholder={t("guestName")}
-                  aria-label={t("guestName")}
-                  className={`${fieldClass} mt-0 min-w-0 flex-1`}
-                />
-                {tiers.length > 0 ? (
-                  <select
-                    value={guest.tierLabel}
-                    onChange={(event) => setGuests((rows) => rows.map((row, i) => (i === index ? { ...row, tierLabel: event.target.value } : row)))}
-                    aria-label={t("tierLabel")}
-                    className={`${fieldClass} mt-0 w-auto`}
-                  >
-                    {tiers.map((tier) => (
-                      <option key={tier.label} value={tier.label} disabled={tier.seatsLeft === 0}>{tierText(tier)}</option>
-                    ))}
-                  </select>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => setGuests((rows) => rows.filter((_, i) => i !== index))}
-                  aria-label={t("removeGuest")}
-                  title={t("removeGuest")}
-                  className="h-10 w-10 shrink-0 rounded-lg bg-paper text-[18px] leading-none hover:bg-mist-2 hover:text-red-dark"
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-          {guests.length < maxGuests ? (
-            <button
-              type="button"
-              onClick={() => setGuests((rows) => [...rows, { name: "", tierLabel: tierLabel || (tiers[0]?.label ?? "") }])}
-              className="mt-2 rounded-lg bg-paper px-3.5 py-2 text-[14px] font-semibold hover:bg-mist-2"
-            >
-              + {t("addGuest")}
-            </button>
-          ) : null}
-          {tiers.length > 0 && guests.length > 0 ? (
-            <p className="mt-3 text-[14.5px] font-semibold">
-              {t("partyTotal", { count: guests.length + 1 })}: <span className="font-mono tabular-nums">{money(suggestedCents)}</span>
-            </p>
-          ) : null}
-        </fieldset>
       ) : null}
 
       {offersShirts ? (
@@ -395,7 +254,6 @@ export function RegistrationForm({
         {needsWaiver ? t("waiverAccept") : t("termsAccept")}
       </label>
 
-      {noRoom ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("tierNoRoom", { tier: noRoom.label, count: noRoom.seatsLeft ?? 0 })}</p> : null}
       {state === "tierFull" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("tierFullError")}</p> : null}
       {state === "error" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("error")}</p> : null}
       {state === "closed" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationClosed")}</p> : null}
@@ -403,7 +261,7 @@ export function RegistrationForm({
       {state === "tooMany" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationBusy")}</p> : null}
       {state === "bibsGone" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("bibsGone")}</p> : null}
 
-      <button type="submit" disabled={state === "busy" || !accepted || !amountValid || Boolean(noRoom)} className="w-full rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
+      <button type="submit" disabled={state === "busy" || !accepted || !amountValid} className="w-full rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
         {t("submit")}
       </button>
     </form>

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import { LeaderboardList, type LeaderboardEntry } from "@/components/Leaderboard";
 import { ChallengeJoin, type ChallengeJoinState } from "@/components/events/ChallengeJoin";
-import { RegisterDialog, askToRegister } from "@/components/events/RegisterDialog";
+import { RegisterDialog } from "@/components/events/RegisterDialog";
 import { PerkRule, type PerkChallengeFields } from "@/components/perks/PerkRule";
 import type { GalleryImage } from "@/components/gallery/GalleryGrid";
 import { PublicGallery } from "@/components/gallery/PublicGallery";
@@ -80,16 +80,6 @@ export interface EventView {
   bibs_claimed?: number;
   /** A gathering: guests a member may bring. */
   max_guests?: number;
-  /** Live figures for the cause this event raises for (v_public_event_progress). */
-  progress?: EventProgress | null;
-}
-
-export interface EventProgress {
-  raisedCents: number;
-  goalCents: number | null;
-  donorCount: number;
-  todayCents: number;
-  eventDayCents: number;
 }
 
 const primary =
@@ -138,44 +128,18 @@ export function EventPageView({
   const daysLeft = starts ? Math.ceil((starts.getTime() - now) / 86_400_000) : null;
 
   const taken = event.tier_taken ?? {};
-  // A gathering's row opens the registration on that row, so the amount and the button are in one place.
-  const tierList = (rows: EventTier[], reserve = false) => (
+  // A race's suggested contributions. A gathering shows its own in the reservation form, where they are chosen.
+  const tierList = (rows: EventTier[]) => (
     <ul className="mt-2">
       {rows.map((tier) => (
         <li key={`${tier.distance ?? ""}:${tier.label}`} className="flex items-center justify-between gap-3 border-b-[0.5px] border-line py-2.5 text-[15px] last:border-b-0">
           <span className="min-w-0 flex-1">
             {tier.label}
             {tier.until ? <span className="ml-2 text-[13px] text-black/55">{t("tierUntil", { date: fmt(tier.until) })}</span> : null}
-            {tier.table_seats || tierSeatsLeft(tier, taken) === 0 || placesRunningLow(tierSeatsLeft(tier, taken), tier.seats) ? (
-              <span className="block text-[14px] text-black/60">
-                {[
-                  tier.table_seats ? t("tierTables", { count: tier.table_seats }) : null,
-                  // how many places a tier has is ours to know; the number left is said only near the end
-                  tierSeatsLeft(tier, taken) === 0 ? t("tierFull") : placesRunningLow(tierSeatsLeft(tier, taken), tier.seats) ? t("seatsLeft", { count: tierSeatsLeft(tier, taken) ?? 0 }) : null,
-                ].filter(Boolean).join(" · ")}
-              </span>
-            ) : null}
           </span>
           <span className="font-mono font-semibold tabular-nums">
             {tier.amount_cents === 0 ? t("free") : formatCents(tier.amount_cents, locale, { trimWholeCents: true })}
           </span>
-          {reserve ? (
-            tierSeatsLeft(tier, taken) === 0 ? (
-              <span className="w-28 shrink-0 text-center text-[14px] text-black/55">{t("tierFull")}</span>
-            ) : (
-              <a
-                href={`/${locale}/dogadjaji/${event.slug}/prijava`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  askToRegister(event.slug, tier.label);
-                }}
-                aria-label={`${t("reserveRow")}: ${tier.label}`}
-                className="w-28 shrink-0 rounded-lg bg-red px-3 py-2 text-center text-[14.5px] font-bold text-paper transition-colors hover:bg-red-dark"
-              >
-                {t("reserveRow")}
-              </a>
-            )
-          ) : null}
         </li>
       ))}
     </ul>
@@ -288,13 +252,18 @@ export function EventPageView({
       </div>
     ) : null}
     <div className={`mx-auto max-w-3xl px-5 ${cover ? "pb-12 pt-8 sm:pb-14 sm:pt-10" : "py-12 sm:py-14"} ${preview ? "pointer-events-none select-none" : ""}`}>
-      {/* 1 — what it is */}
-      <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-sea/80">
-        {kindLabel}
-        {daysLeft !== null && daysLeft > 0 && daysLeft <= 60 ? <> · {t("daysLeft", { count: daysLeft })}</> : null}
-        {finished ? <> · {t("finished")}</> : null}
-      </p>
-      <h1 className="type-display mt-2 text-balance text-[28px] leading-[1.1] sm:text-4xl">{event.name || "…"}</h1>
+      {/* 1 — what it is, with the one share control beside the name: the link carries the event's own card */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-mono text-[12px] uppercase tracking-[0.16em] text-sea/80">
+            {kindLabel}
+            {daysLeft !== null && daysLeft > 0 && daysLeft <= 60 ? <> · {t("daysLeft", { count: daysLeft })}</> : null}
+            {finished ? <> · {t("finished")}</> : null}
+          </p>
+          <h1 className="type-display mt-2 text-balance text-[28px] leading-[1.1] sm:text-4xl">{event.name || "…"}</h1>
+        </div>
+        {preview ? null : <ShareButton title={event.name} path={`/${locale}/dogadjaji/${event.slug}`} label={t("share")} copiedLabel={tDonate("copied")} variant="icon" />}
+      </div>
       {event.description ? (
         <p className="mt-4 max-w-2xl whitespace-pre-line text-[17px] leading-relaxed text-black/80">{event.description}</p>
       ) : null}
@@ -455,55 +424,15 @@ export function EventPageView({
           </div>
           {event.offers_shirts ? <p className="mt-3 text-[14px] text-black/60">{t("shirtsNote")}</p> : null}
         </section>
-      ) : event.kind !== "challenge" && tiersShown.length > 0 ? (
+      ) : event.kind === "race" && tiersShown.length > 0 ? (
         <section className="mt-10">
-          <h2 className="type-display text-2xl">{event.kind === "social" ? t("ticketsHeading") : t("tiersHeading")}</h2>
+          <h2 className="type-display text-2xl">{t("tiersHeading")}</h2>
           {withOrganizer ? <p className="mt-2 text-[14px] text-black/60">{t("tiersOrganizerNote", { organizer: organizer || t("theOrganizer") })}</p> : null}
-          {!withOrganizer ? <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-black/65">{gathering ? t("reservationNote") : t("contributionNote")}</p> : null}
-          <div className={ticketed && registrationState === "open" && !preview ? "max-w-xl" : "max-w-md"}>{tierList(tiersShown, ticketed && registrationState === "open" && !preview)}</div>
+          {!withOrganizer ? <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-black/65">{t("contributionNote")}</p> : null}
+          <div className="max-w-md">{tierList(tiersShown)}</div>
           {event.offers_shirts ? <p className="mt-3 text-[14px] text-black/60">{t("shirtsNote")}</p> : null}
         </section>
       ) : null}
-
-      {/* share, under the amounts: the link carries a live card with the figures below */}
-      {event.campaign_slug && event.progress && !preview ? (() => {
-        const p = event.progress;
-        const money = (cents: number) => formatCents(cents, locale, { trimWholeCents: true });
-        const pct = p.goalCents && p.goalCents > 0 ? Math.min(100, Math.round((p.raisedCents / p.goalCents) * 100)) : 0;
-        const cause = event.campaign_title ?? "";
-        return (
-          <section className="mt-10 rounded-lg bg-mist p-5 sm:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="type-eyebrow text-sea/80">{t("share")}</p>
-              <ShareButton
-                title={event.name}
-                path={`/${locale}/dogadjaji/${event.slug}`}
-                text={t("shareMessage", { name: event.name, amount: money(p.raisedCents), cause })}
-                label={t("share")}
-                copiedLabel={tDonate("copied")}
-                variant="ghost"
-                className={secondary}
-              />
-            </div>
-            <p className="mt-4 font-mono text-[22px] font-bold tabular-nums">
-              {money(p.raisedCents)}
-              {p.goalCents ? <span className="text-[15px] font-medium text-black/50"> / {money(p.goalCents)}</span> : null}
-            </p>
-            <p className="mt-0.5 text-[14.5px] text-black/70">{t("progressRaisedFor", { cause })}</p>
-            {p.goalCents ? (
-              <span className="mt-3 block h-[6px] w-full overflow-hidden rounded-[3px] bg-mist-2">
-                <span className="block h-full rounded-[3px] bg-sea" style={{ width: `${Math.max(2, pct)}%` }} />
-              </span>
-            ) : null}
-            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[13.5px] tabular-nums text-black/60">
-              <span>{t("progressDonors", { count: p.donorCount })}</span>
-              <span>{t("progressToday", { amount: money(p.todayCents) })}</span>
-              {p.eventDayCents > 0 || finished ? <span>{t("progressEventDay", { amount: money(p.eventDayCents) })}</span> : null}
-            </p>
-            <p className="mt-2 text-[13.5px] leading-relaxed text-black/60">{t("shareSub")}</p>
-          </section>
-        );
-      })() : null}
 
       {event.kind === "challenge" ? (
         <section className="mt-10">
