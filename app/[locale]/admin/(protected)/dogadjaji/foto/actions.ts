@@ -6,7 +6,7 @@ import { z } from "zod";
 import { PHOTO_BUCKET, SLOGAN_KEYS, SLOGAN_MAX, generatePhotoCode } from "@/lib/photo-booth";
 import { revalidatePublic } from "@/lib/public-data";
 import { isStaffRole } from "@/lib/roles";
-import { clearUnopened, photoOpened, removePhotoById } from "@/lib/server/photo-booth";
+import { photoOpened, removePhotoById } from "@/lib/server/photo-booth";
 import { createClient } from "@/lib/supabase/server";
 
 export interface BoothResult {
@@ -65,8 +65,10 @@ const photoSchema = z.object({
  * Records a photograph the console has just uploaded and hands back its
  * code. The picture must sit under the event it is recorded for. Nobody
  * ticks an agreement: the person scans the code, holds the photograph and
- * may delete it, and a photograph nobody opens is removed (owner decision
- * 2026-12-04). Taking the next one clears this volunteer's unopened ones.
+ * may delete it. A photograph nobody scans is kept (owner decision
+ * 2026-12-08, replacing the removal of 2026-12-04): it stays in the booth's
+ * list, private, where staff can show its code again or delete it. Only a
+ * scan puts a photograph in the public gallery.
  */
 export async function recordEventPhoto(input: unknown): Promise<BoothResult> {
   const parsed = photoSchema.safeParse(input);
@@ -84,7 +86,6 @@ export async function recordEventPhoto(input: unknown): Promise<BoothResult> {
       .select("id")
       .single();
     if (!error && row) {
-      await clearUnopened(eventId, { takenBy: auth.user.id, olderThanMinutes: 0, except: row.id }).catch(() => 0);
       revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
       return { ok: true, code, id: row.id };
     }
@@ -107,22 +108,6 @@ export async function photoWasOpened(input: unknown): Promise<{ opened: boolean;
   if (!auth) return { opened: false, gone: true };
   const opened = await photoOpened(parsed.data.id).catch(() => true);
   return { opened: opened === true, gone: opened === null };
-}
-
-/**
- * The volunteer moves on. A photograph nobody opened is removed: it was
- * taken by mistake, or the person did not want it.
- */
-export async function leavePhoto(input: unknown): Promise<{ removed: boolean }> {
-  const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
-  if (!parsed.success) return { removed: false };
-  const auth = await staffUser();
-  if (!auth) return { removed: false };
-  const opened = await photoOpened(parsed.data.id).catch(() => true);
-  if (opened !== false) return { removed: false };
-  const removed = await removePhotoById(parsed.data.id).catch(() => false);
-  if (removed) revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
-  return { removed };
 }
 
 /** Staff remove a photograph: the picture, its row and its gallery copy, so the code stops working. */

@@ -105,7 +105,7 @@ export async function photoOpened(photoId: string): Promise<boolean | null> {
 /**
  * Removes a photograph everywhere: the private picture, its row, and the
  * gallery copy when there is one. The person's own "Delete my photo", and
- * the booth's clearing of photographs nobody opened.
+ * staff deleting one from the booth's list.
  */
 export async function removePhotoById(photoId: string): Promise<boolean> {
   const service = createServiceClient();
@@ -122,26 +122,4 @@ export async function removePhotoById(photoId: string): Promise<boolean> {
   await service.storage.from(PHOTO_BUCKET).remove([photo.storage_path]);
   const { error } = await service.from("event_photos").delete().eq("id", photo.id);
   return !error;
-}
-
-/** How long a photograph nobody opened is kept after the booth has moved on. */
-const UNOPENED_MINUTES = 30;
-
-/**
- * Clears an event's photographs that nobody opened: taken by mistake, or
- * never scanned. `olderThanMinutes` 0 clears them all (the volunteer moved
- * to the next photograph); the default clears the ones left behind when
- * the booth was closed. Returns how many went.
- */
-export async function clearUnopened(eventId: string, options: { takenBy?: string; olderThanMinutes?: number; except?: string } = {}): Promise<number> {
-  const service = createServiceClient();
-  const minutes = options.olderThanMinutes ?? UNOPENED_MINUTES;
-  let query = service.from("event_photos").select("id").eq("event_id", eventId).is("opened_at", null).lte("created_at", new Date(Date.now() - minutes * 60_000).toISOString());
-  if (options.takenBy) query = query.eq("taken_by", options.takenBy);
-  if (options.except) query = query.neq("id", options.except);
-  const { data, error } = await query.limit(200);
-  if (error || !data) return 0;
-  let removed = 0;
-  for (const row of data) if (await removePhotoById(row.id)) removed += 1;
-  return removed;
 }
