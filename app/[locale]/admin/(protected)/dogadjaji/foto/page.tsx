@@ -2,7 +2,6 @@ import { getTranslations } from "next-intl/server";
 
 import { PhotoBooth, type BoothEvent, type BoothPhoto } from "@/components/admin/PhotoBooth";
 import { PHOTO_BUCKET, boothSettings } from "@/lib/photo-booth";
-import { clearUnopened } from "@/lib/server/photo-booth";
 import { siteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
 import { routing } from "@/i18n/routing";
@@ -33,11 +32,9 @@ export default async function AdminPhotoBoothPage({ searchParams }: { searchPara
   let photos: BoothPhoto[] = [];
   let settings = boothSettings(null, selected?.kind);
   if (selected) {
-    // Photographs nobody opened, left behind when the booth was last closed.
-    await clearUnopened(selected.id).catch(() => 0);
     const [{ data: booth, error: boothError }, { data: photoRows, error: photoError }] = await Promise.all([
       supabase.from("event_photo_booths").select("slogan_key, slogan_text").eq("event_id", selected.id).maybeSingle(),
-      supabase.from("event_photos").select("*").eq("event_id", selected.id).order("created_at", { ascending: false }).limit(60),
+      supabase.from("event_photos").select("*").eq("event_id", selected.id).order("created_at", { ascending: false }).limit(300),
     ]);
     // 42P01 / PGRST205: the tables are not there yet (migration 0093 not applied).
     ready = !boothError && !photoError;

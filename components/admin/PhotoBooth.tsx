@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { deleteEventPhoto, leavePhoto, photoWasOpened, recordEventPhoto, saveBoothSettings } from "@/app/[locale]/admin/(protected)/dogadjaji/foto/actions";
+import { deleteEventPhoto, photoWasOpened, recordEventPhoto, saveBoothSettings } from "@/app/[locale]/admin/(protected)/dogadjaji/foto/actions";
 import { QrImage } from "@/components/QrImage";
 import { describeUploadError, downscaleToJpeg } from "@/lib/images";
 import { PHOTO_BUCKET, SLOGAN_KEYS, SLOGAN_MAX, type BoothSettings, type SloganChoice } from "@/lib/photo-booth";
@@ -133,14 +133,8 @@ export function PhotoBooth({
     }
   };
 
-  // Moving on: a photograph nobody scanned goes (the server decides, from whether the page was opened).
-  const next = async () => {
-    const leaving = shown;
-    setShown(null);
-    if (!leaving) return;
-    const result = await leavePhoto({ id: leaving.id }).catch(() => ({ removed: false }));
-    if (result.removed) router.refresh();
-  };
+  // Moving on keeps the photograph, scanned or not: it stays in the list below, where its code can be shown again.
+  const next = () => setShown(null);
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -213,7 +207,7 @@ export function PhotoBooth({
                   <p role="status" className="mt-1 text-[14px] text-black/55">{t("boothWaiting")} {t("boothUnopenedNote")}</p>
                 </>
               )}
-              <button type="button" onClick={() => void next()} className="mt-4 rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark">
+              <button type="button" onClick={next} className="mt-4 rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark">
                 {t("boothNext")}
               </button>
             </section>

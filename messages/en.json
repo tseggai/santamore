@@ -904,7 +904,7 @@
     "boothMinorTag": "child",
     "boothOpened": "Opened on their phone",
     "boothWaiting": "Waiting for the scan…",
-    "boothUnopenedNote": "A photo nobody scans is removed when you move on.",
+    "boothUnopenedNote": "If they do not scan now, the photo stays in the list below and you can show its code again.",
     "boothTagGallery": "in the gallery",
     "boothTagUnopened": "not scanned",
     "photosKindEvent": "event",

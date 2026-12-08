@@ -904,7 +904,7 @@
     "boothMinorTag": "dijete",
     "boothOpened": "Otvoreno na njihovom telefonu",
     "boothWaiting": "Čekam skeniranje…",
-    "boothUnopenedNote": "Fotografija koju niko ne skenira briše se kad pređete na sljedeću.",
+    "boothUnopenedNote": "Ako sada ne skeniraju, fotografija ostaje na listi ispod i njen kod možete ponovo prikazati.",
     "boothTagGallery": "u galeriji",
     "boothTagUnopened": "nije skenirano",
     "photosKindEvent": "događaj",
