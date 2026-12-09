@@ -150,7 +150,13 @@ const OPEN_ENDED_HOURS = 12;
  * console lists use it to keep finished events out of the way of live ones.
  */
 export function eventEnded(event: { starts_at: string | null; ends_at?: string | null }, now: number = Date.now()): boolean {
-  if (event.ends_at) return new Date(event.ends_at).getTime() < now;
-  if (!event.starts_at) return false;
-  return new Date(event.starts_at).getTime() + OPEN_ENDED_HOURS * 3_600_000 < now;
+  const end = eventEndTime(event);
+  return end !== null && end < now;
+}
+
+/** When an event is over, by the same rule; null when it has no date at all. */
+export function eventEndTime(event: { starts_at: string | null; ends_at?: string | null }): number | null {
+  if (event.ends_at) return new Date(event.ends_at).getTime();
+  if (!event.starts_at) return null;
+  return new Date(event.starts_at).getTime() + OPEN_ENDED_HOURS * 3_600_000;
 }

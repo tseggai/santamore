@@ -4,11 +4,13 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import { cancelRegistration, cancelRegistrations, messageRegistrants, setBibNumber } from "@/app/[locale]/admin/(protected)/prijave/actions";
+import { cancelRegistration, cancelRegistrations, messageRegistrants, sendEntryCodes, setBibNumber, setCheckedIn } from "@/app/[locale]/admin/(protected)/prijave/actions";
 import { Chip, DataTable, bulkButton, iconButton, type Column } from "@/components/console/DataTable";
 import { SidePanel } from "@/components/console/SidePanel";
 import { useDialog } from "@/components/console/useDialog";
 import { MailIcon } from "@/components/Icons";
+import { arrivedCount, entryPath, entryState, type EntryPerson } from "@/lib/entry";
+import { EVENT_TIME_ZONE } from "@/lib/events";
 import { formatCents } from "@/lib/money";
 import { MESSAGE_BODY_MAX, MESSAGE_RECIPIENTS_MAX, MESSAGE_SUBJECT_MAX, PAYMENT_STATES, paymentState, shownAmountCents, type PaymentState, type RegistrationStatus } from "@/lib/registrations";
 import { Link } from "@/i18n/navigation";
@@ -40,8 +42,20 @@ export interface RegistrationListRow {
   status: RegistrationStatus;
   created_at: string | null;
   reminded_at: string | null;
+  /** The code the person shows at the door; null before migration 0097. */
+  entry_code: string | null;
+  entry_sent_at: string | null;
+  checked_in_at: string | null;
   /** The people this registration brings; each has a place of their own. */
-  guests: { id: string; name: string | null; tier_label: string | null }[];
+  guests: { id: string; name: string | null; tier_label: string | null; checked_in_at: string | null }[];
+}
+
+/** Everyone a booking admits, as the door sees them: the person who registered, then their guests. */
+function partyOf(row: RegistrationListRow): EntryPerson[] {
+  return [
+    { id: row.id, name: row.name, tierLabel: row.tier_label, checkedInAt: row.checked_in_at },
+    ...row.guests.map((guest) => ({ id: guest.id, name: guest.name, tierLabel: guest.tier_label, checkedInAt: guest.checked_in_at })),
+  ];
 }
 
 type Scope = "current" | "past";
@@ -111,6 +125,16 @@ export function RegistrationsManager({
     setEventId("");
   };
 
+  // One email per booking with its QR code; the console's language is the email's.
+  const sendCodes = async (ids: string[], clear?: () => void) => {
+    setBusy(true);
+    const result = await sendEntryCodes({ ids, locale }).catch(() => null);
+    setBusy(false);
+    await dialog.alert(!result ? t("actionError") : result.notReady ? t("regEntryNotReady") : t("regEntrySent", { sent: result.sent, skipped: result.skipped }));
+    clear?.();
+    router.refresh();
+  };
+
   const cancelMany = async (ids: string[], clear: () => void) => {
     if (!(await dialog.confirm(t("regCancelConfirm", { count: ids.length })))) return;
     setBusy(true);
@@ -158,6 +182,20 @@ export function RegistrationsManager({
       filter: {
         options: PAYMENT_STATES.map((state) => ({ value: state, label: t(`regPay.${state}`) })),
         match: (row, value) => paymentState(row) === value,
+      },
+    },
+    {
+      key: "arrived",
+      header: t("regColArrived"),
+      cell: (row) => {
+        const party = partyOf(row);
+        const state = row.status === "cancelled" ? "none" : entryState(party);
+        return state === "none" ? <span className="text-black/40">—</span> : <Chip tone={state === "all" ? "sea" : undefined}>{`${arrivedCount(party)}/${party.length}`}</Chip>;
+      },
+      sort: (row) => arrivedCount(partyOf(row)),
+      filter: {
+        options: (["all", "some", "none"] as const).map((state) => ({ value: state, label: t(`regArrived.${state}`) })),
+        match: (row, value) => entryState(partyOf(row)) === value,
       },
     },
     { key: "registered", header: t("regColRegistered"), cell: (row) => <span className="font-mono tabular-nums text-black/70">{day(row.created_at)}</span>, sort: (row) => row.created_at },
@@ -217,6 +255,7 @@ export function RegistrationsManager({
         bulkActions={(ids, clear) => (
           <>
             <button type="button" disabled={busy} onClick={() => setRecipients(ids)} className={bulkButton}>{t("regMessage")}</button>
+            <button type="button" disabled={busy} onClick={() => void sendCodes(ids, clear)} className={bulkButton}>{t("regEntrySendBulk")}</button>
             <button type="button" disabled={busy} onClick={() => void cancelMany(ids, clear)} className={bulkButton}>{t("regCancelBulk")}</button>
           </>
         )}
@@ -244,6 +283,8 @@ export function RegistrationsManager({
             money={money}
             chip={payChip(paymentState(open))}
             canMessage={canMessage(open)}
+            busy={busy}
+            onSendCode={() => void sendCodes([open.id])}
             onMessage={() => {
               setOpenId("");
               setRecipients([open.id]);
@@ -277,6 +318,8 @@ function RegistrantDetail({
   money,
   chip,
   canMessage,
+  busy,
+  onSendCode,
   onMessage,
   onChanged,
   onClosed,
@@ -287,6 +330,9 @@ function RegistrantDetail({
   money: (cents: number) => string;
   chip: React.ReactNode;
   canMessage: boolean;
+  /** A send is under way in the list behind the panel. */
+  busy: boolean;
+  onSendCode: () => void;
   onMessage: () => void;
   onChanged: () => void;
   onClosed: () => void;
@@ -296,6 +342,19 @@ function RegistrantDetail({
   const [bib, setBib] = useState(row.bib_number ?? "");
   const [state, setState] = useState<"idle" | "busy" | "saved" | "error">("idle");
   const race = event?.kind === "race";
+  const locale = useLocale() as Locale;
+  const clock = new Intl.DateTimeFormat(htmlLang(locale), { hour: "2-digit", minute: "2-digit", timeZone: EVENT_TIME_ZONE });
+  const party = partyOf(row);
+  const waiting = party.filter((person) => !person.checkedInAt);
+
+  // The door without a phone to scan with: the same check-in, from the list.
+  const mark = async (ids: string[], present: boolean) => {
+    setState("busy");
+    const result = await setCheckedIn({ ids, present }).catch(() => ({ ok: false, notReady: false }));
+    setState(result.ok ? "idle" : "error");
+    if (result.ok) onChanged();
+    else if (result.notReady) await dialog.alert(t("regEntryNotReady"));
+  };
 
   const saveBib = async () => {
     setState("busy");
@@ -341,17 +400,49 @@ function RegistrantDetail({
         ))}
       </dl>
 
-      {row.guests.length > 0 ? (
+      {row.status !== "cancelled" ? (
         <div>
-          <p className="text-[14px] font-semibold">{t("regDetailGuests", { count: row.guests.length })}</p>
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-[14px] font-semibold">{t("regEntryHeading", { arrived: arrivedCount(party), count: party.length })}</p>
+            {row.entry_code ? (
+              <a href={`/${locale}${entryPath(row.entry_code)}`} target="_blank" rel="noopener" className="text-[14px] font-semibold text-sea underline underline-offset-2 hover:text-sea-2">
+                {t("regEntryOpen")} ↗
+              </a>
+            ) : null}
+          </div>
           <ul className="mt-1.5 rounded-lg bg-mist px-4 py-1 text-[15px]">
-            {row.guests.map((guest) => (
-              <li key={guest.id} className="flex justify-between gap-4 border-b-[0.5px] border-line py-2 last:border-b-0">
-                <span className={guest.name ? "" : "text-black/50"}>{guest.name ?? t("regSeatUnnamed")}</span>
-                <span className="text-black/55">{guest.tier_label ?? ""}</span>
+            {party.map((person) => (
+              <li key={person.id} className="flex items-center justify-between gap-3 border-b-[0.5px] border-line py-2 last:border-b-0">
+                <span className="min-w-0">
+                  <span className={`block ${person.name ? "" : "text-black/50"}`}>{person.name ?? t("regSeatUnnamed")}</span>
+                  {person.tierLabel ? <span className="block text-[14px] text-black/55">{person.tierLabel}</span> : null}
+                </span>
+                {person.checkedInAt ? (
+                  <span className="flex shrink-0 items-center gap-3 text-[14px]">
+                    <span className="font-semibold text-sea">✓ {clock.format(new Date(person.checkedInAt))}</span>
+                    <button type="button" disabled={state === "busy"} onClick={() => void mark([person.id], false)} className="font-semibold text-black/60 underline underline-offset-2 hover:text-red-dark disabled:opacity-40">
+                      {t("regCheckInUndo")}
+                    </button>
+                  </span>
+                ) : (
+                  <button type="button" disabled={state === "busy"} onClick={() => void mark([person.id], true)} className="shrink-0 rounded-lg bg-paper px-3.5 py-1.5 text-[14px] font-bold transition-colors hover:bg-mist-2 disabled:opacity-40">
+                    {t("regCheckIn")}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+            {waiting.length > 1 ? (
+              <button type="button" disabled={state === "busy"} onClick={() => void mark(waiting.map((person) => person.id), true)} className="rounded-lg bg-ink px-4 py-2 text-[14.5px] font-bold text-paper disabled:opacity-40">
+                {t("regCheckInAll", { count: waiting.length })}
+              </button>
+            ) : null}
+            <button type="button" disabled={busy || !canMessage} onClick={onSendCode} className="rounded-lg bg-mist px-4 py-2 text-[14.5px] font-semibold transition-colors hover:bg-mist-2 disabled:opacity-40">
+              {row.entry_sent_at ? t("regEntrySendAgain") : t("regEntrySend")}
+            </button>
+            {row.entry_sent_at ? <span className="text-[14px] text-black/55">{t("regEntrySentOn", { date: day(row.entry_sent_at) })}</span> : null}
+          </div>
         </div>
       ) : null}
 

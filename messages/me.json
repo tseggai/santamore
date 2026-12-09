@@ -576,7 +576,10 @@
       "opsNote": "Vaš prilog ide cilju u cjelini.",
       "introPledge": "Prijavljeni ste za {event} i vaše mjesto je potvrđeno. Hvala vam na prilogu koji ste obećali.",
       "whatNextPledge": "Santamore se registruje i račun u banci je na putu. Čim se otvori, šaljemo ti podatke za uplatu.",
-      "introFree": "Prijavljeni ste na {event} i vaše mjesto je potvrđeno."
+      "introFree": "Prijavljeni ste na {event} i vaše mjesto je potvrđeno.",
+      "entryTitle": "Vaš ulazni kod",
+      "entryBody": "{count, plural, one {Pokažite ovaj kod na ulazu. Važi za jednu osobu.} few {Pokažite ovaj kod na ulazu. Važi za # osobe.} other {Pokažite ovaj kod na ulazu. Važi za # osoba.}}",
+      "entryLink": "Otvorite svoj ulazni kod"
     },
     "pledge": {
       "subject": "Tvoje obećanje za {campaign}",
@@ -587,6 +590,24 @@
       "reference": "Tvoj poziv na broj: {reference}",
       "nothingToPay": "Danas se ništa ne plaća. Kad uplata stigne, tvoja donacija se pojavljuje u javnom registru.",
       "ledgerCta": "Javni registar"
+    },
+    "entry": {
+      "subject": "Vaš ulazni kod — {event}",
+      "greeting": "Zdravo {name},",
+      "intro": "Ovo je vaš ulazni kod za {event}.",
+      "title": "Vaš ulazni kod",
+      "body": "{count, plural, one {Pokažite ovaj kod na ulazu. Važi za jednu osobu.} few {Pokažite ovaj kod na ulazu. Važi za # osobe.} other {Pokažite ovaj kod na ulazu. Važi za # osoba.}}",
+      "link": "Otvorite svoj ulazni kod",
+      "keep": "Sačuvajte ovu poruku: kod skeniramo na ulazu."
+    },
+    "album": {
+      "subject": "Vaše fotografije sa događaja {event}",
+      "greeting": "Zdravo {name},",
+      "greetingPlain": "Zdravo,",
+      "intro": "{count, plural, one {Hvala što ste došli na {event}. Fotografija iz našeg foto-kutka je spremna.} few {Hvala što ste došli na {event}. # fotografije iz našeg foto-kutka su spremne.} other {Hvala što ste došli na {event}. # fotografija iz našeg foto-kutka je spremno.}}",
+      "link": "Otvorite fotografije",
+      "how": "Nađite svoju, dodajte Santamore ram i podijelite je ili sačuvajte.",
+      "remove": "Ako ne želite da vaša fotografija bude tu, otvorite je i zatražite da je uklonimo. Ovaj link je za ljude koji su došli; molimo vas da ga ne prosljeđujete."
     }
   },
   "admin": {
@@ -746,7 +767,6 @@
     "regDetailPhone": "Telefon",
     "regDetailChoice": "Izabrano",
     "regDetailLastMessage": "Posljednja poruka",
-    "regDetailGuests": "{count, plural, one {# gost} few {# gosta} other {# gostiju}}",
     "regSeatUnnamed": "ime naknadno",
     "regRecordPaymentLead": "Kad prilog stigne, evidentira se sa ostalim novcem.",
     "regRecordPayment": "Novac, priliv",
@@ -2129,7 +2149,37 @@
     "pledgeWithdrawConfirm": "Potvrdi povlačenje",
     "pledgeWithdrawn": "Povučeno.",
     "pledgeRestore": "Vrati",
-    "pledgeRestored": "Vraćeno."
+    "pledgeRestored": "Vraćeno.",
+    "regColArrived": "Stigli",
+    "regEntryHeading": "Na ulazu: ušlo {arrived} od {count}",
+    "regEntryOpen": "Otvori stranicu ulaza",
+    "regCheckIn": "Potvrdi ulazak",
+    "regCheckInAll": "Potvrdi ulazak svih {count}",
+    "regCheckInUndo": "Poništi",
+    "regEntrySend": "Pošalji ulazni kod",
+    "regEntrySendAgain": "Pošalji ulazni kod ponovo",
+    "regEntrySendBulk": "Pošalji ulazne kodove",
+    "regEntrySentOn": "poslato {date}",
+    "regEntrySent": "{sent, plural, =0 {Nijedan ulazni kod nije poslat.} one {Poslat je jedan ulazni kod.} few {Poslata su # ulazna koda.} other {Poslato je # ulaznih kodova.}} {skipped, plural, =0 {} one {Jedna prijava je izostavljena: otkazana, mjesto gosta ili bez e-adrese.} other {Izostavljeno: #. Otkazane, mjesta gostiju ili bez e-adrese.}}",
+    "regEntryNotReady": "Ulaznih kodova još nema u bazi. Prvo primijenite migraciju 0097.",
+    "regArrived": {
+      "all": "svi ušli",
+      "some": "neki ušli",
+      "none": "niko nije ušao"
+    },
+    "boothAlbumTitle": "Album događaja",
+    "boothAlbumBody": "Jedan link sa svim fotografijama ovog događaja. Svi koji su došli dobijaju ga e-poštom jutro poslije događaja, da nađu svoju fotografiju, urame je i podijele. Možete ga poslati i odmah.",
+    "boothAlbumCounts": "{waiting, plural, =0 {Niko ne čeka link.} one {Jedna osoba čeka link.} few {# osobe čekaju link.} other {# osoba čeka link.}} {sent, plural, =0 {} one {Jednoj je poslat.} other {Poslat je na # adresa.}}",
+    "boothAlbumSend": "Pošalji link odmah",
+    "boothAlbumConfirm": "{count, plural, one {Poslati link albuma jednoj osobi?} few {Poslati link albuma na # adrese?} other {Poslati link albuma na # adresa?}}",
+    "boothAlbumOpen": "Otvori album",
+    "boothAlbumCopy": "Kopiraj link",
+    "boothAlbumCopied": "Link je kopiran.",
+    "boothAlbumSentNow": "{count, plural, =0 {Nijedna poruka nije poslata.} one {Poslata je jedna poruka.} few {Poslate su # poruke.} other {Poslato je # poruka.}}",
+    "boothAlbumFailed": "Link nije poslat. Pokušajte ponovo.",
+    "boothAlbumNotReady": "Za album je prvo potrebna migracija 0098.",
+    "boothRemovalRequests": "{count, plural, one {Jedna osoba traži da se fotografija ukloni. Označena je ispod.} few {Traži se uklanjanje # fotografije. Označene su ispod.} other {Traži se uklanjanje # fotografija. Označene su ispod.}}",
+    "boothTagRemoval": "Traži se uklanjanje"
   },
   "forms": {
     "nameLabel": "Ime i prezime",
@@ -2349,7 +2399,9 @@
     "progressRaisedFor": "dosad prikupljeno za {cause}",
     "progressDonors": "{count, plural, one {# donator} few {# donatora} other {# donatora}}",
     "progressEventDay": "{amount} na dan događaja",
-    "share": "Podijeli ovaj događaj"
+    "share": "Podijeli ovaj događaj",
+    "entryCodeTitle": "Vaš ulazni kod",
+    "entryCodeHint": "{count, plural, one {Pokažite ovaj kod na ulazu. Važi za jednu osobu. Imate ga i u e-poruci.} few {Pokažite ovaj kod na ulazu. Važi za # osobe. Imate ga i u e-poruci.} other {Pokažite ovaj kod na ulazu. Važi za # osoba. Imate ga i u e-poruci.}}"
   },
   "gallery": {
     "eyebrow": "Galerija",
@@ -2789,6 +2841,33 @@
     "deletedTitle": "Vaša fotografija je obrisana",
     "deletedBody": "Uklonjena je iz našeg skladišta i ovaj link više ne radi.",
     "missingTitle": "Ove fotografije nema",
-    "missingBody": "Možda je obrisana. Zamolite volontera koji ju je napravio da ponovo pokaže kod."
+    "missingBody": "Možda je obrisana. Zamolite volontera koji ju je napravio da ponovo pokaže kod.",
+    "albumTitle": "Fotografije sa događaja",
+    "albumIntro": "Nađite svoju fotografiju, dodirnite je, pa dodajte ram i podijelite je ili sačuvajte.",
+    "albumEmpty": "Ovdje još nema fotografija.",
+    "albumOpen": "Otvori fotografiju {number}",
+    "albumBack": "Sve fotografije",
+    "albumNote": "Ova stranica je za ljude koji su bili na događaju. Molimo vas da link ne prosljeđujete.",
+    "removalTitle": "Uklonite ovu fotografiju",
+    "removalBody": "Ako ne želite da ova fotografija bude ovdje, javite nam i uklonićemo je.",
+    "removalAsk": "Zatražite uklanjanje",
+    "removalYes": "Da, zatraži uklanjanje",
+    "removalAsked": "Hvala. Primili smo vaš zahtjev i uklonićemo ovu fotografiju.",
+    "removalFailed": "Zahtjev nije poslat. Pokušajte ponovo."
+  },
+  "entry": {
+    "title": "Vaš ulazni kod",
+    "qrAlt": "Vaš ulazni kod kao QR kod",
+    "show": "{count, plural, one {Pokažite ovaj kod na ulazu. Važi za jednu osobu.} few {Pokažite ovaj kod na ulazu. Važi za # osobe.} other {Pokažite ovaj kod na ulazu. Važi za # osoba.}}",
+    "unnamed": "Gost {number}",
+    "arrivedAt": "ulazak u {time}",
+    "usedAt": "Već iskorišćen. Ulazak potvrđen u {time}.",
+    "someIn": "Ušlo je {arrived} od {count}.",
+    "cancelled": "Ova prijava je otkazana.",
+    "checkIn": "Potvrdi ulazak",
+    "checkInAll": "{count, plural, one {Potvrdi ulazak} other {Potvrdi ulazak svih #}}",
+    "undo": "Poništi",
+    "failed": "Ulazak nije sačuvan. Pokušajte ponovo.",
+    "contribution": "Prilog: obećano {pledged}, primljeno {received}"
   }
 }

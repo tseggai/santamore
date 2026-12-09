@@ -7,6 +7,7 @@ import { buildRegistrationEmail } from "@/lib/email/registration";
 import { MAX_CONTRIBUTION_CENTS, activeTiers, parseDistances, parseTiers, placesByTier, tierWithoutRoom, tiersFor, type TierTaken } from "@/lib/events";
 import { sendEmail } from "@/lib/email/send";
 import { generatePaymentReference } from "@/lib/references";
+import { entryCodeOf } from "@/lib/server/entry";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { getOrgBankDetails } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
@@ -46,6 +47,8 @@ export interface RegistrationConfirmation {
   status: "pending" | "confirmed";
   /** The people they bring; a seat of a whole table may have no name yet. */
   guests: { name: string | null; tierLabel: string | null }[];
+  /** The code to show at the door; null before migration 0097. */
+  entryCode: string | null;
 }
 
 export interface RegisterResult {
@@ -295,6 +298,12 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
         .upsert({ event_id: event.id, user_id: user.id, status: "going", updated_at: new Date().toISOString() }, { onConflict: "event_id,user_id" });
     }
 
+    // The language the person registered in, for the emails that follow. The column comes with migration 0098; until then this changes nothing.
+    await service.from("registrations").update({ locale: data.locale }).eq("id", primaryId);
+
+    // A gathering's registration carries an entry code: it goes out with the confirmation, to be scanned at the door.
+    const entryCode = event.kind === "social" ? await entryCodeOf(primaryId).catch(() => null) : null;
+
     // Best effort — a failed email must never lose the registration.
     {
       try {
@@ -308,6 +317,7 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
             tierLabel: tier ? (tableSeats ? `${tier.label} × ${tableSeats}` : tier.label) : null,
             reference,
             amountDueCents: dueCents,
+            entry: entryCode ? { code: entryCode, people: 1 + guests.length } : null,
           }),
         );
       } catch (emailError) {
@@ -327,6 +337,7 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
         reference,
         status,
         guests: guests.map((guest, index) => ({ name: guest.name, tierLabel: guestTiers[index]?.label ?? null })),
+        entryCode,
       },
     };
   } catch (error) {

@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { deleteMyPhoto } from "@/app/[locale]/(site)/foto/actions";
+import { deleteMyPhoto, requestPhotoRemoval } from "@/app/[locale]/(site)/foto/actions";
 import { Link } from "@/i18n/navigation";
 import { FRAME_DESIGNS, FRAME_SHAPES, type FrameDesign, type FrameShape } from "@/lib/photo-booth";
 import { FRAME_ART, drawFrame, type FrameArt, type FrameArtKey, type FrameFonts } from "@/lib/photo-frame";
@@ -115,7 +115,9 @@ export function PhotoFrameStudio({
   eventHref,
   inGallery,
   defaultCaption,
+  album = null,
 }: {
+  /** The photograph's own code; in an album, a short name for the saved file. */
   code: string;
   slogan: string;
   eventLine: string;
@@ -126,6 +128,12 @@ export function PhotoFrameStudio({
   inGallery: boolean;
   /** The caption copied on Post, ready to paste in Instagram: the slogan, the event and our handle. */
   defaultCaption: string;
+  /**
+   * Opened from an event's album, which everyone who came can see: the
+   * picture is read through the album, and it cannot be deleted from here.
+   * "Remove this photo" asks staff instead.
+   */
+  album?: { code: string; photoId: string; requested: boolean } | null;
 }) {
   const t = useTranslations("photo");
   const locale = useLocale();
@@ -163,7 +171,7 @@ export function PhotoFrameStudio({
     (async () => {
       try {
         const keys = Object.keys(FRAME_ART) as FrameArtKey[];
-        const [photo, fonts, ...images] = await Promise.all([load(`/api/foto/${code}`), siteFonts(`${slogan} ${eventLine}`), ...keys.map((key) => load(FRAME_ART[key].src))]);
+        const [photo, fonts, ...images] = await Promise.all([load(album ? `/api/album/${album.code}/${album.photoId}` : `/api/foto/${code}`), siteFonts(`${slogan} ${eventLine}`), ...keys.map((key) => load(FRAME_ART[key].src))]);
         if (!alive) return;
         assets.current = { photo, art: Object.fromEntries(keys.map((key, index) => [key, images[index]])) as FrameArt, fonts };
         await render("white", "post");
@@ -175,7 +183,7 @@ export function PhotoFrameStudio({
     return () => {
       alive = false;
     };
-  }, [code, slogan, eventLine, render]);
+  }, [code, album, slogan, eventLine, render]);
 
   const choose = (nextDesign: FrameDesign, nextShape: FrameShape) => {
     setDesign(nextDesign);
@@ -230,6 +238,17 @@ export function PhotoFrameStudio({
     const timer = window.setTimeout(() => setCopied(false), 9000);
     return () => window.clearTimeout(timer);
   }, [copied]);
+
+  const [asked, setAsked] = useState(Boolean(album?.requested));
+  const askToRemove = async () => {
+    if (!album) return;
+    setBusy(true);
+    const result = await requestPhotoRemoval({ album: album.code, photo: album.photoId }).catch(() => ({ ok: false }));
+    setBusy(false);
+    setConfirming(false);
+    if (result.ok) setAsked(true);
+    else setNote(t("removalFailed"));
+  };
 
   const remove = async () => {
     setBusy(true);
@@ -322,28 +341,55 @@ export function PhotoFrameStudio({
         </div>
       </div>
 
-      {/* the way out, in plain sight: what deleting does, and the button */}
-      <section className="mt-10 rounded-lg bg-mist p-5 sm:p-6">
-        <h2 className="text-[16px] font-bold">{t("deleteTitle")}</h2>
-        <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-black/70">{t(inGallery ? "deleteBodyGallery" : "deleteBody")}</p>
-        {confirming ? (
-          <div className="mt-4">
-            <p className="text-[14.5px] font-semibold">{t("deleteConfirm")}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" disabled={busy} onClick={() => void remove()} className="inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
-                {t("deleteYes")}
-              </button>
-              <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="inline-flex h-12 items-center justify-center rounded-lg bg-paper px-6 text-[15.5px] font-semibold hover:bg-mist-2">
-                {t("deleteNo")}
-              </button>
+      {/* the way out, in plain sight. From an album, which is not the person's alone, it is a request to staff. */}
+      {album ? (
+        <section className="mt-10 rounded-lg bg-mist p-5 sm:p-6">
+          <h2 className="text-[16px] font-bold">{t("removalTitle")}</h2>
+          {asked ? (
+            <p role="status" className="mt-1 max-w-2xl text-[15px] leading-relaxed text-sea">{t("removalAsked")}</p>
+          ) : (
+            <>
+              <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-black/70">{t("removalBody")}</p>
+              {confirming ? (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" disabled={busy} onClick={() => void askToRemove()} className="inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
+                    {t("removalYes")}
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="inline-flex h-12 items-center justify-center rounded-lg bg-paper px-6 text-[15.5px] font-semibold hover:bg-mist-2">
+                    {t("deleteNo")}
+                  </button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => setConfirming(true)} className="mt-4 inline-flex h-12 items-center justify-center rounded-lg bg-paper px-6 text-[15.5px] font-bold transition-colors hover:bg-mist-2">
+                  {t("removalAsk")}
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      ) : (
+        <section className="mt-10 rounded-lg bg-mist p-5 sm:p-6">
+          <h2 className="text-[16px] font-bold">{t("deleteTitle")}</h2>
+          <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-black/70">{t(inGallery ? "deleteBodyGallery" : "deleteBody")}</p>
+          {confirming ? (
+            <div className="mt-4">
+              <p className="text-[14.5px] font-semibold">{t("deleteConfirm")}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" disabled={busy} onClick={() => void remove()} className="inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
+                  {t("deleteYes")}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirming(false)} className="inline-flex h-12 items-center justify-center rounded-lg bg-paper px-6 text-[15.5px] font-semibold hover:bg-mist-2">
+                  {t("deleteNo")}
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <button type="button" onClick={() => setConfirming(true)} className="mt-4 inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark">
-            {t("delete")}
-          </button>
-        )}
-      </section>
+          ) : (
+            <button type="button" onClick={() => setConfirming(true)} className="mt-4 inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark">
+              {t("delete")}
+            </button>
+          )}
+        </section>
+      )}
     </div>
   );
 }
