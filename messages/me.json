@@ -599,6 +599,15 @@
       "body": "{count, plural, one {Pokažite ovaj kod na ulazu. Važi za jednu osobu.} few {Pokažite ovaj kod na ulazu. Važi za # osobe.} other {Pokažite ovaj kod na ulazu. Važi za # osoba.}}",
       "link": "Otvorite svoj ulazni kod",
       "keep": "Sačuvajte ovu poruku: kod skeniramo na ulazu."
+    },
+    "album": {
+      "subject": "Vaše fotografije sa događaja {event}",
+      "greeting": "Zdravo {name},",
+      "greetingPlain": "Zdravo,",
+      "intro": "{count, plural, one {Hvala što ste došli na {event}. Fotografija iz našeg foto-kutka je spremna.} few {Hvala što ste došli na {event}. # fotografije iz našeg foto-kutka su spremne.} other {Hvala što ste došli na {event}. # fotografija iz našeg foto-kutka je spremno.}}",
+      "link": "Otvorite fotografije",
+      "how": "Nađite svoju, dodajte Santamore ram i podijelite je ili sačuvajte.",
+      "remove": "Ako ne želite da vaša fotografija bude tu, otvorite je i zatražite da je uklonimo. Ovaj link je za ljude koji su došli; molimo vas da ga ne prosljeđujete."
     }
   },
   "admin": {
@@ -2157,7 +2166,20 @@
       "all": "svi ušli",
       "some": "neki ušli",
       "none": "niko nije ušao"
-    }
+    },
+    "boothAlbumTitle": "Album događaja",
+    "boothAlbumBody": "Jedan link sa svim fotografijama ovog događaja. Svi koji su došli dobijaju ga e-poštom jutro poslije događaja, da nađu svoju fotografiju, urame je i podijele. Možete ga poslati i odmah.",
+    "boothAlbumCounts": "{waiting, plural, =0 {Niko ne čeka link.} one {Jedna osoba čeka link.} few {# osobe čekaju link.} other {# osoba čeka link.}} {sent, plural, =0 {} one {Jednoj je poslat.} other {Poslat je na # adresa.}}",
+    "boothAlbumSend": "Pošalji link odmah",
+    "boothAlbumConfirm": "{count, plural, one {Poslati link albuma jednoj osobi?} few {Poslati link albuma na # adrese?} other {Poslati link albuma na # adresa?}}",
+    "boothAlbumOpen": "Otvori album",
+    "boothAlbumCopy": "Kopiraj link",
+    "boothAlbumCopied": "Link je kopiran.",
+    "boothAlbumSentNow": "{count, plural, =0 {Nijedna poruka nije poslata.} one {Poslata je jedna poruka.} few {Poslate su # poruke.} other {Poslato je # poruka.}}",
+    "boothAlbumFailed": "Link nije poslat. Pokušajte ponovo.",
+    "boothAlbumNotReady": "Za album je prvo potrebna migracija 0098.",
+    "boothRemovalRequests": "{count, plural, one {Jedna osoba traži da se fotografija ukloni. Označena je ispod.} few {Traži se uklanjanje # fotografije. Označene su ispod.} other {Traži se uklanjanje # fotografija. Označene su ispod.}}",
+    "boothTagRemoval": "Traži se uklanjanje"
   },
   "forms": {
     "nameLabel": "Ime i prezime",
@@ -2819,7 +2841,19 @@
     "deletedTitle": "Vaša fotografija je obrisana",
     "deletedBody": "Uklonjena je iz našeg skladišta i ovaj link više ne radi.",
     "missingTitle": "Ove fotografije nema",
-    "missingBody": "Možda je obrisana. Zamolite volontera koji ju je napravio da ponovo pokaže kod."
+    "missingBody": "Možda je obrisana. Zamolite volontera koji ju je napravio da ponovo pokaže kod.",
+    "albumTitle": "Fotografije sa događaja",
+    "albumIntro": "Nađite svoju fotografiju, dodirnite je, pa dodajte ram i podijelite je ili sačuvajte.",
+    "albumEmpty": "Ovdje još nema fotografija.",
+    "albumOpen": "Otvori fotografiju {number}",
+    "albumBack": "Sve fotografije",
+    "albumNote": "Ova stranica je za ljude koji su bili na događaju. Molimo vas da link ne prosljeđujete.",
+    "removalTitle": "Uklonite ovu fotografiju",
+    "removalBody": "Ako ne želite da ova fotografija bude ovdje, javite nam i uklonićemo je.",
+    "removalAsk": "Zatražite uklanjanje",
+    "removalYes": "Da, zatraži uklanjanje",
+    "removalAsked": "Hvala. Primili smo vaš zahtjev i uklonićemo ovu fotografiju.",
+    "removalFailed": "Zahtjev nije poslat. Pokušajte ponovo."
   },
   "entry": {
     "title": "Vaš ulazni kod",

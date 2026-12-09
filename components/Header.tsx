@@ -47,8 +47,8 @@ export default function Header({ notice = null }: { notice?: string | null }) {
   // On a fundraiser's page the header gives to that page, not to the cause at large.
   const giveTo = donateFromPath(pathname);
   // An event page has one thing to do: reserve a place. A second red button in the header reads as the way in.
-  // The same goes for a person's entry pass.
-  const onEventPage = /^\/(dogadjaji\/[^/]+|ulaz\/)/.test(pathname);
+  // The same goes for a person's entry pass and an event's photo album.
+  const onEventPage = /^\/(dogadjaji\/[^/]+|ulaz\/|album\/)/.test(pathname);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {

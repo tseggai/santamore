@@ -1,6 +1,8 @@
 import { getTranslations } from "next-intl/server";
 
-import { PhotoBooth, type BoothEvent, type BoothPhoto } from "@/components/admin/PhotoBooth";
+import { PhotoBooth, type BoothAlbum, type BoothEvent, type BoothPhoto } from "@/components/admin/PhotoBooth";
+import { albumPath, albumRecipients, type AlbumBooking } from "@/lib/photo-album";
+import { albumCodeFor } from "@/lib/server/photo-album";
 import { PHOTO_BUCKET, boothSettings } from "@/lib/photo-booth";
 import { siteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
@@ -13,8 +15,8 @@ const DAY = 86_400_000;
 /**
  * The photo booth, for a volunteer's phone: choose the event, photograph
  * someone who took part, show them the QR code. Below, the photographs
- * taken so far, each with its code and a way to remove it. A photograph
- * nobody opened does not stay: opening the booth clears the old ones.
+ * taken so far, each with its code and a way to remove it, and the
+ * event's album: the one link everyone who came is sent afterwards.
  */
 export default async function AdminPhotoBoothPage({ searchParams }: { searchParams: Promise<{ event?: string }> }) {
   const { event: eventParam } = await searchParams;
@@ -31,6 +33,7 @@ export default async function AdminPhotoBoothPage({ searchParams }: { searchPara
   let ready = true;
   let photos: BoothPhoto[] = [];
   let settings = boothSettings(null, selected?.kind);
+  let album: BoothAlbum | null = null;
   if (selected) {
     const [{ data: booth, error: boothError }, { data: photoRows, error: photoError }] = await Promise.all([
       supabase.from("event_photo_booths").select("slogan_key, slogan_text").eq("event_id", selected.id).maybeSingle(),
@@ -39,10 +42,31 @@ export default async function AdminPhotoBoothPage({ searchParams }: { searchPara
     // 42P01 / PGRST205: the tables are not there yet (migration 0093 not applied).
     ready = !boothError && !photoError;
     settings = boothSettings(booth, selected.kind);
-    const rows = (photoRows ?? []) as { id: string; code: string; storage_path: string; is_minor: boolean; created_at: string; opened_at?: string | null; gallery_item_id?: string | null }[];
+    const rows = (photoRows ?? []) as { id: string; code: string; storage_path: string; is_minor: boolean; created_at: string; opened_at?: string | null; gallery_item_id?: string | null; removal_requested_at?: string | null }[];
     const { data: signed } = rows.length > 0 ? await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(rows.map((row) => row.storage_path), 3600) : { data: [] };
     const urlOf = new Map((signed ?? []).map((entry) => [entry.path ?? "", entry.signedUrl]));
-    photos = rows.map((row) => ({ id: row.id, code: row.code, isMinor: row.is_minor, createdAt: row.created_at, opened: Boolean(row.opened_at), inGallery: Boolean(row.gallery_item_id), url: urlOf.get(row.storage_path) ?? null }));
+    photos = rows.map((row) => ({ id: row.id, code: row.code, isMinor: row.is_minor, createdAt: row.created_at, opened: Boolean(row.opened_at), inGallery: Boolean(row.gallery_item_id), removalRequested: Boolean(row.removal_requested_at), url: urlOf.get(row.storage_path) ?? null }));
+
+    // The album: its link, and who has still to be sent it. Null before migration 0098.
+    const code = ready && rows.length > 0 ? await albumCodeFor(selected.id).catch(() => null) : null;
+    if (code) {
+      const { data: bookingRows } = await supabase.from("registrations").select("*").eq("event_id", selected.id).limit(5000);
+      const bookings: AlbumBooking[] = ((bookingRows ?? []) as Record<string, unknown>[]).map((row) => ({
+        id: row.id as string,
+        partyOf: (row.party_of as string | null) ?? null,
+        email: (row.participant_email as string | null) ?? null,
+        name: (row.participant_name as string | null) ?? null,
+        locale: (row.locale as string | null) ?? null,
+        status: row.status as string,
+        checkedInAt: (row.checked_in_at as string | null) ?? null,
+        albumSentAt: (row.album_sent_at as string | null) ?? null,
+      }));
+      album = {
+        url: `${siteOrigin()}/${routing.defaultLocale}${albumPath(code)}`,
+        waiting: albumRecipients(bookings).length,
+        sent: bookings.filter((row) => row.albumSentAt && !row.partyOf).length,
+      };
+    }
   }
 
   return (
@@ -55,6 +79,7 @@ export default async function AdminPhotoBoothPage({ searchParams }: { searchPara
           selectedId={selected?.id ?? null}
           settings={settings}
           photos={photos}
+          album={album}
           ready={ready}
           linkBase={`${siteOrigin()}/${routing.defaultLocale}/foto/`}
         />

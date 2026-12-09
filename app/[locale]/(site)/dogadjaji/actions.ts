@@ -298,6 +298,9 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
         .upsert({ event_id: event.id, user_id: user.id, status: "going", updated_at: new Date().toISOString() }, { onConflict: "event_id,user_id" });
     }
 
+    // The language the person registered in, for the emails that follow. The column comes with migration 0098; until then this changes nothing.
+    await service.from("registrations").update({ locale: data.locale }).eq("id", primaryId);
+
     // A gathering's registration carries an entry code: it goes out with the confirmation, to be scanned at the door.
     const entryCode = event.kind === "social" ? await entryCodeOf(primaryId).catch(() => null) : null;
 

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { PHOTO_BUCKET, SLOGAN_KEYS, SLOGAN_MAX, generatePhotoCode } from "@/lib/photo-booth";
 import { revalidatePublic } from "@/lib/public-data";
 import { isStaffRole } from "@/lib/roles";
+import { sendAlbumLinks, type AlbumSendResult } from "@/lib/server/photo-album";
 import { photoOpened, removePhotoById } from "@/lib/server/photo-booth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -121,4 +122,26 @@ export async function deleteEventPhoto(input: unknown): Promise<BoothResult> {
   revalidatePublic();
   revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
   return { ok: true };
+}
+
+/**
+ * "Send the album link now": everyone who came to this event and has not
+ * been sent it yet gets the link to the event's photographs. The daily job
+ * does the same by itself the morning after an event; this is for sooner,
+ * or for an event that ended before the job existed.
+ */
+export async function sendAlbumNow(input: unknown): Promise<AlbumSendResult & { ok: boolean }> {
+  const none = { ok: false, sent: 0, events: 0 };
+  const parsed = z.object({ eventId: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) return none;
+  const auth = await staffUser();
+  if (!auth) return none;
+  try {
+    const result = await sendAlbumLinks({ eventId: parsed.data.eventId });
+    revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
+    return { ok: true, ...result };
+  } catch (error) {
+    console.error("[album] send failed:", error);
+    return none;
+  }
 }

@@ -1,0 +1,69 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import { notFound } from "next/navigation";
+import { hasLocale } from "next-intl";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+
+import { EVENT_TIME_ZONE } from "@/lib/events";
+import { albumPath } from "@/lib/photo-album";
+import { findAlbum } from "@/lib/server/photo-album";
+import { Link } from "@/i18n/navigation";
+import { htmlLang, routing, type Locale } from "@/i18n/routing";
+
+export const dynamic = "force-dynamic";
+
+/** An event's album is for the people who came: never indexed, never followed, no preview card. */
+export const metadata: Metadata = {
+  title: "Santamore",
+  robots: { index: false, follow: false, noimageindex: true, nocache: true },
+};
+
+/**
+ * The page the album link opens: every booth photograph of the event, for
+ * the people who were there to find their own. A photograph opens in the
+ * frame studio, to share or save; it cannot be deleted from here, only
+ * asked to be removed. Reachable only with the link we emailed.
+ */
+export default async function AlbumPage({ params }: { params: Promise<{ locale: string; code: string }> }) {
+  const { locale, code } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
+  setRequestLocale(locale);
+  const t = await getTranslations("photo");
+
+  const album = await findAlbum(code).catch(() => null);
+  if (!album) notFound();
+  const date = album.event.startsAt
+    ? new Intl.DateTimeFormat(htmlLang(locale as Locale), { day: "numeric", month: "long", year: "numeric", timeZone: EVENT_TIME_ZONE }).format(new Date(album.event.startsAt))
+    : null;
+
+  return (
+    <div className="mx-auto max-w-5xl px-5 py-10 sm:py-14">
+      <p className="type-eyebrow text-sea/80">{[album.event.name, date].filter(Boolean).join(" · ")}</p>
+      <h1 className="type-display mt-2 text-3xl sm:text-4xl">{t("albumTitle")}</h1>
+      <p className="mt-3 max-w-2xl text-[16px] leading-relaxed text-black/75">{t("albumIntro")}</p>
+
+      {album.photos.length === 0 ? (
+        <p className="mt-8 rounded-lg bg-mist px-5 py-6 text-[16px]">{t("albumEmpty")}</p>
+      ) : (
+        <ul className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          {album.photos.map((photo, index) => (
+            <li key={photo.id}>
+              <Link href={albumPath(album.code, photo.id)} aria-label={t("albumOpen", { number: album.photos.length - index })} className="group relative block overflow-hidden rounded-lg bg-mist">
+                <Image
+                  src={`/api/album/${album.code}/${photo.id}`}
+                  alt=""
+                  width={480}
+                  height={640}
+                  sizes="(min-width: 1024px) 240px, (min-width: 640px) 33vw, 50vw"
+                  loading={index < 8 ? "eager" : "lazy"}
+                  className="aspect-[3/4] w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-8 max-w-2xl text-[14.5px] leading-relaxed text-black/60">{t("albumNote")}</p>
+    </div>
+  );
+}

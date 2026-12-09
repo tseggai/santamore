@@ -599,6 +599,15 @@
       "body": "{count, plural, one {Show this code at the entrance. It admits one person.} other {Show this code at the entrance. It admits # people.}}",
       "link": "Open your entry code",
       "keep": "Keep this email: we scan the code at the door."
+    },
+    "album": {
+      "subject": "Your photos from {event}",
+      "greeting": "Hi {name},",
+      "greetingPlain": "Hello,",
+      "intro": "{count, plural, one {Thank you for coming to {event}. The photo from our photo booth is ready.} other {Thank you for coming to {event}. The # photos from our photo booth are ready.}}",
+      "link": "Open the photos",
+      "how": "Find yours, add a Santamore frame and share it or save it.",
+      "remove": "If you would rather a photo of you was not there, open it and ask us to remove it. This link is for the people who came; please do not pass it on."
     }
   },
   "admin": {
@@ -2157,7 +2166,20 @@
       "all": "everyone in",
       "some": "some in",
       "none": "nobody in"
-    }
+    },
+    "boothAlbumTitle": "The event's album",
+    "boothAlbumBody": "One link with all of this event's photos. Everyone who came is emailed it the morning after the event, to find their photo, frame it and share it. You can also send it now.",
+    "boothAlbumCounts": "{waiting, plural, =0 {Nobody is waiting for the link.} one {One person is waiting for the link.} other {# people are waiting for the link.}} {sent, plural, =0 {} one {One has been sent it.} other {# have been sent it.}}",
+    "boothAlbumSend": "Send the link now",
+    "boothAlbumConfirm": "{count, plural, one {Email the album link to one person now?} other {Email the album link to # people now?}}",
+    "boothAlbumOpen": "Open the album",
+    "boothAlbumCopy": "Copy the link",
+    "boothAlbumCopied": "Link copied.",
+    "boothAlbumSentNow": "{count, plural, =0 {No email was sent.} one {One email sent.} other {# emails sent.}}",
+    "boothAlbumFailed": "Could not send the link. Try again.",
+    "boothAlbumNotReady": "The album needs migration 0098 first.",
+    "boothRemovalRequests": "{count, plural, one {One person asked for a photo to be removed. It is marked below.} other {# photos have been asked to be removed. They are marked below.}}",
+    "boothTagRemoval": "Asked to be removed"
   },
   "forms": {
     "nameLabel": "Full name",
@@ -2819,7 +2841,19 @@
     "deletedTitle": "Your photo is deleted",
     "deletedBody": "It is gone from our storage and this link no longer works.",
     "missingTitle": "This photo isn't here",
-    "missingBody": "It may have been deleted. Ask the volunteer who took it to show the code again."
+    "missingBody": "It may have been deleted. Ask the volunteer who took it to show the code again.",
+    "albumTitle": "Photos from the event",
+    "albumIntro": "Find your photo, tap it, then add a frame and share it or save it.",
+    "albumEmpty": "There are no photos here yet.",
+    "albumOpen": "Open photo {number}",
+    "albumBack": "All photos",
+    "albumNote": "This page is for the people who came to the event. Please do not pass the link on.",
+    "removalTitle": "Remove this photo",
+    "removalBody": "If you would rather this photo was not here, tell us and we will take it down.",
+    "removalAsk": "Ask us to remove it",
+    "removalYes": "Yes, ask to remove it",
+    "removalAsked": "Thank you. We have your request and will take this photo down.",
+    "removalFailed": "Could not send the request. Try again."
   },
   "entry": {
     "title": "Your entry code",

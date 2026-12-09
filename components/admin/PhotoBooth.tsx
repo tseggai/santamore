@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { deleteEventPhoto, photoWasOpened, recordEventPhoto, saveBoothSettings } from "@/app/[locale]/admin/(protected)/dogadjaji/foto/actions";
+import { deleteEventPhoto, photoWasOpened, recordEventPhoto, saveBoothSettings, sendAlbumNow } from "@/app/[locale]/admin/(protected)/dogadjaji/foto/actions";
 import { QrImage } from "@/components/QrImage";
 import { describeUploadError, downscaleToJpeg } from "@/lib/images";
 import { PHOTO_BUCKET, SLOGAN_KEYS, SLOGAN_MAX, type BoothSettings, type SloganChoice } from "@/lib/photo-booth";
@@ -27,8 +27,19 @@ export interface BoothPhoto {
   opened: boolean;
   /** It is in the event's public gallery. */
   inGallery: boolean;
+  /** Someone asked, from the album, for it to be taken down. */
+  removalRequested: boolean;
   /** A short-lived signed URL for the thumbnail; null when the object is gone. */
   url: string | null;
+}
+
+/** The event's album: the one link with all its photographs, sent to everyone who came. */
+export interface BoothAlbum {
+  url: string;
+  /** People who came and have not been sent the link yet. */
+  waiting: number;
+  /** Bookings already sent it. */
+  sent: number;
 }
 
 const fieldClass = "mt-1 w-full rounded-lg border-[1.5px] border-line bg-paper px-3.5 py-3 text-[16px] outline-none focus:border-sea";
@@ -44,6 +55,7 @@ export function PhotoBooth({
   selectedId,
   settings,
   photos,
+  album = null,
   ready,
   linkBase,
 }: {
@@ -51,6 +63,8 @@ export function PhotoBooth({
   selectedId: string | null;
   settings: BoothSettings;
   photos: BoothPhoto[];
+  /** Null until the event has photographs, and before migration 0098. */
+  album?: BoothAlbum | null;
   /** False until migration 0093 is applied: the booth explains instead of failing on the first photograph. */
   ready: boolean;
   /** https://…/me/foto/ — the code is appended. */
@@ -69,6 +83,8 @@ export function PhotoBooth({
   const [error, setError] = useState<string | null>(null);
   /** The photograph whose code is on screen: the one just taken, or one reopened from the list. */
   const [shown, setShown] = useState<{ id: string; code: string; opened: boolean } | null>(null);
+  const [albumNote, setAlbumNote] = useState<string | null>(null);
+  const [sendingAlbum, setSendingAlbum] = useState(false);
 
   // While a code is on screen, ask now and then whether it has been scanned, so the volunteer sees it land.
   const waitingFor = shown && !shown.opened ? shown.id : null;
@@ -135,6 +151,22 @@ export function PhotoBooth({
 
   // Moving on keeps the photograph, scanned or not: it stays in the list below, where its code can be shown again.
   const next = () => setShown(null);
+
+  const sendAlbum = async () => {
+    if (!window.confirm(t("boothAlbumConfirm", { count: album?.waiting ?? 0 }))) return;
+    setSendingAlbum(true);
+    const result = await sendAlbumNow({ eventId: selectedId }).catch(() => null);
+    setSendingAlbum(false);
+    setAlbumNote(!result?.ok ? t("boothAlbumFailed") : result.notReady ? t("boothAlbumNotReady") : t("boothAlbumSentNow", { count: result.sent }));
+    router.refresh();
+  };
+  const copyAlbum = async () => {
+    if (!album) return;
+    await navigator.clipboard.writeText(album.url).then(() => setAlbumNote(t("boothAlbumCopied")), () => setAlbumNote(album.url));
+  };
+  // Requests to take a photograph down come first: they are waiting on staff.
+  const listed = [...photos].sort((a, b) => Number(b.removalRequested) - Number(a.removalRequested));
+  const requests = photos.filter((photo) => photo.removalRequested).length;
 
   return (
     <div className="max-w-2xl space-y-6">
@@ -239,14 +271,31 @@ export function PhotoBooth({
           )}
           {error ? <p role="alert" className="text-[14.5px] font-semibold text-red-dark">{error}</p> : null}
 
+          {album ? (
+            <section className="rounded-lg bg-mist px-4 py-4">
+              <p className="text-[15.5px] font-bold">{t("boothAlbumTitle")}</p>
+              <p className="mt-1 text-[14.5px] leading-relaxed text-black/70">{t("boothAlbumBody")}</p>
+              <p className="mt-2 text-[14.5px] text-black/70">{t("boothAlbumCounts", { waiting: album.waiting, sent: album.sent })}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" disabled={sendingAlbum || album.waiting === 0} onClick={() => void sendAlbum()} className="rounded-lg bg-red px-5 py-2.5 text-[15px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-50">
+                  {sendingAlbum ? t("boothSending") : t("boothAlbumSend")}
+                </button>
+                <a href={album.url} target="_blank" rel="noopener" className="rounded-lg bg-paper px-4 py-2.5 text-[15px] font-semibold transition-colors hover:bg-mist-2">{t("boothAlbumOpen")} ↗</a>
+                <button type="button" onClick={() => void copyAlbum()} className="rounded-lg bg-paper px-4 py-2.5 text-[15px] font-semibold transition-colors hover:bg-mist-2">{t("boothAlbumCopy")}</button>
+              </div>
+              {albumNote ? <p role="status" className="mt-2 break-all text-[14.5px] text-sea">{albumNote}</p> : null}
+            </section>
+          ) : null}
+
           <section>
             <h2 className="type-display text-xl">{t("boothTaken", { count: photos.length })}</h2>
+            {requests > 0 ? <p role="status" className="mt-2 rounded-lg bg-red px-4 py-3 text-[15px] font-bold text-paper">{t("boothRemovalRequests", { count: requests })}</p> : null}
             {photos.length === 0 ? (
               <p className="mt-2 text-[15px] text-black/60">{t("boothNone")}</p>
             ) : (
               <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {photos.map((photo) => (
-                  <li key={photo.id} className="rounded-lg bg-mist p-2">
+                {listed.map((photo) => (
+                  <li key={photo.id} className={`rounded-lg p-2 ${photo.removalRequested ? "bg-mist-2 ring-2 ring-inset ring-red" : "bg-mist"}`}>
                     {photo.url ? (
                       // eslint-disable-next-line @next/next/no-img-element -- a short-lived signed URL from a private bucket
                       <img src={photo.url} alt="" loading="lazy" className="aspect-[3/4] w-full rounded-lg bg-mist-2 object-cover" />
@@ -257,6 +306,7 @@ export function PhotoBooth({
                       {time.format(new Date(photo.createdAt))}
                       <span className="ml-2 text-black/55">· {photo.isMinor ? t("boothMinorTag") : photo.inGallery ? t("boothTagGallery") : photo.opened ? "✓" : t("boothTagUnopened")}</span>
                     </p>
+                    {photo.removalRequested ? <p className="mt-1 text-[14px] font-bold text-red-dark">{t("boothTagRemoval")}</p> : null}
                     <div className="mt-1.5 flex gap-1.5">
                       <button type="button" onClick={() => { setShown({ id: photo.id, code: photo.code, opened: photo.opened }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="flex-1 rounded-lg bg-paper px-2 py-2 text-[14px] font-semibold hover:bg-mist-2">
                         {t("boothShowQr")}
