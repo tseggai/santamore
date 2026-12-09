@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { buildEntryEmail } from "@/lib/email/entry";
 import { sendEmail } from "@/lib/email/send";
-import { cleanEntryCode } from "@/lib/entry";
+import { cleanEntryCode, type EntryPerson } from "@/lib/entry";
 import { formatCents } from "@/lib/money";
 import { MESSAGE_BODY_MAX, MESSAGE_RECIPIENTS_MAX, MESSAGE_SUBJECT_MAX, fillMessage } from "@/lib/registrations";
 import { isStaffRole } from "@/lib/roles";
@@ -266,4 +266,75 @@ export async function sendEntryCodes(input: unknown): Promise<EntrySendResult> {
 
   revalidatePath("/[locale]/admin/dogadjaji", "layout");
   return { ok: sent > 0, sent, skipped: ids.length - sent };
+}
+
+export interface ScanResult {
+  /**
+   * checkedIn: a booking of one, let in by this scan. open: a party, shown
+   * for staff to let in. used: everyone was already in. otherEvent: a good
+   * code for a different event. cancelled / notFound speak for themselves.
+   */
+  status: "checkedIn" | "open" | "used" | "otherEvent" | "cancelled" | "notFound" | "failed";
+  eventName?: string;
+  people?: EntryPerson[];
+  amountDueCents?: number;
+  amountPaidCents?: number;
+  /** The door's running count for the booking's event: people in, people expected. */
+  arrived?: number;
+  expected?: number;
+}
+
+/** How many people an event expects and how many are in: every seat that is not cancelled. */
+async function doorCount(supabase: Awaited<ReturnType<typeof createClient>>, eventId: string): Promise<{ arrived: number; expected: number }> {
+  const [{ count: expected }, { count: arrived }] = await Promise.all([
+    supabase.from("registrations").select("id", { count: "exact", head: true }).eq("event_id", eventId).neq("status", "cancelled"),
+    supabase.from("registrations").select("id", { count: "exact", head: true }).eq("event_id", eventId).neq("status", "cancelled").not("checked_in_at", "is", null),
+  ]);
+  return { arrived: arrived ?? 0, expected: expected ?? 0 };
+}
+
+/**
+ * The door's scanner read a code. A booking of one person is let in on the
+ * spot, so the queue keeps moving; a party is shown, for staff to let in
+ * whoever is there. A code that was already used says so, and a code for
+ * another event is named and left alone.
+ */
+export async function scanEntry(input: unknown): Promise<ScanResult> {
+  const parsed = z.object({ code: z.string().trim().length(32), eventId: z.string().uuid() }).safeParse(input);
+  const code = parsed.success ? cleanEntryCode(parsed.data.code) : null;
+  if (!parsed.success || !code) return { status: "notFound" };
+  const staff = await staffSession();
+  if (!staff) return { status: "failed" };
+  const { supabase, user } = staff;
+
+  const { data: payer, error } = await supabase.from("registrations").select("*").eq("entry_code", code).is("party_of", null).maybeSingle();
+  if (error) return { status: "failed" };
+  if (!payer) return { status: "notFound" };
+  const [{ data: guests }, { data: event }] = await Promise.all([
+    supabase.from("registrations").select("*").eq("party_of", payer.id).neq("status", "cancelled").order("created_at", { ascending: true }).limit(100),
+    supabase.from("events").select("id, name").eq("id", payer.event_id).maybeSingle(),
+  ]);
+  const person = (row: Record<string, unknown>): EntryPerson => ({
+    id: row.id as string,
+    name: ((row.participant_name as string | null) ?? "").trim() || null,
+    tierLabel: (row.tier_label as string | null) ?? null,
+    checkedInAt: (row.checked_in_at as string | null) ?? null,
+  });
+  let people = [person(payer), ...((guests ?? []) as Record<string, unknown>[]).map(person)];
+  const base = { eventName: event?.name ?? "", people, amountDueCents: Number(payer.amount_due_cents ?? 0), amountPaidCents: Number(payer.amount_paid_cents ?? 0) };
+
+  if (payer.event_id !== parsed.data.eventId) return { status: "otherEvent", ...base };
+  if (payer.status === "cancelled") return { status: "cancelled", ...base, ...(await doorCount(supabase, payer.event_id)) };
+  if (people.every((one) => one.checkedInAt)) return { status: "used", ...base, ...(await doorCount(supabase, payer.event_id)) };
+
+  let status: ScanResult["status"] = "open";
+  if (people.length === 1) {
+    const at = new Date().toISOString();
+    const { error: markError } = await supabase.from("registrations").update({ checked_in_at: at, checked_in_by: user.id }).eq("id", payer.id).is("checked_in_at", null);
+    if (markError) return { status: "failed" };
+    people = [{ ...people[0], checkedInAt: at }];
+    status = "checkedIn";
+    revalidatePath("/[locale]/admin/dogadjaji", "layout");
+  }
+  return { status, ...base, people, ...(await doorCount(supabase, payer.event_id)) };
 }

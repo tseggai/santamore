@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { arrivedCount, cleanEntryCode, entryPath, entryState, usedAt } from "@/lib/entry";
+import { arrivedCount, cleanEntryCode, entryCodeFromScan, entryPath, entryState, usedAt } from "@/lib/entry";
 
 const CODE = "0123456789abcdef0123456789abcdef";
 
@@ -44,5 +44,19 @@ describe("a booking at the door", () => {
     expect(usedAt([at("2026-12-11T18:05:00Z"), out])).toBeNull();
     expect(usedAt([at("2026-12-11T18:20:00Z"), at("2026-12-11T18:05:00Z")])).toBe("2026-12-11T18:20:00Z");
     expect(usedAt([])).toBeNull();
+  });
+});
+
+describe("entryCodeFromScan", () => {
+  it("reads the code out of the address our QR codes carry", () => {
+    expect(entryCodeFromScan(`https://www.santamore.me/ulaz/${CODE}`)).toBe(CODE);
+    expect(entryCodeFromScan(`https://www.santamore.me/en/ulaz/${CODE}?x=1`)).toBe(CODE);
+    expect(entryCodeFromScan(CODE)).toBe(CODE);
+  });
+
+  it("gives nothing for any other QR code", () => {
+    expect(entryCodeFromScan("https://example.com/menu")).toBeNull();
+    expect(entryCodeFromScan(`https://www.santamore.me/foto/${CODE}`)).toBeNull();
+    expect(entryCodeFromScan("")).toBeNull();
   });
 });
