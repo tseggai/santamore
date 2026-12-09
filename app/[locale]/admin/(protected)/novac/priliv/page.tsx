@@ -132,7 +132,7 @@ export default async function AdminDonationsPage({
       supabase
         .from("registrations")
         .select(
-          "id, amount_due_cents, payment_reference, waiver_signed_at, event:events(name), profile:profiles(full_name)",
+          "id, amount_due_cents, payment_reference, waiver_signed_at, event:events(name), profile:profiles!user_id(full_name)",
         )
         .eq("status", "pending")
         .gt("amount_due_cents", 0)

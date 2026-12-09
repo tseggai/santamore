@@ -2179,7 +2179,8 @@
     "boothAlbumFailed": "Could not send the link. Try again.",
     "boothAlbumNotReady": "The album needs migration 0098 first.",
     "boothRemovalRequests": "{count, plural, one {One person asked for a photo to be removed. It is marked below.} other {# photos have been asked to be removed. They are marked below.}}",
-    "boothTagRemoval": "Asked to be removed"
+    "boothTagRemoval": "Asked to be removed",
+    "regLoadFailed": "The registrations could not be loaded. Nothing is lost: they are safe in the database. Reload the page, and tell us if this stays."
   },
   "forms": {
     "nameLabel": "Full name",

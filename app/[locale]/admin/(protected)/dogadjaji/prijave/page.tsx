@@ -1,3 +1,5 @@
+import { getTranslations } from "next-intl/server";
+
 import { RegistrationsManager, type RegistrationEvent, type RegistrationListRow } from "@/components/admin/RegistrationsManager";
 import { formatIbanForDisplay } from "@/lib/epc-qr";
 import { eventEnded } from "@/lib/events";
@@ -47,10 +49,11 @@ export default async function AdminRegistrationsPage({ params, searchParams }: {
   const [{ locale }, { event: eventParam }] = await Promise.all([params, searchParams]);
   const supabase = await createClient();
 
-  const [{ data: eventRows }, { data: registrationRows }] = await Promise.all([
+  const [{ data: eventRows }, { data: registrationRows, error: registrationsError }] = await Promise.all([
     supabase.from("events").select("id, name, kind, starts_at, ends_at").order("starts_at", { ascending: true }).limit(500),
-    // "*" so the list works before and after migration 0095 (reminded_at).
-    supabase.from("registrations").select("*, profile:profiles(full_name)").order("created_at", { ascending: false }).limit(5000),
+    // "*" so the list works before and after migration 0095 (reminded_at). The account is named by its
+    // column: registrations point at profiles twice (the account, and who checked the person in).
+    supabase.from("registrations").select("*, profile:profiles!user_id(full_name)").order("created_at", { ascending: false }).limit(5000),
   ]);
 
   const now = Date.now();
@@ -96,6 +99,17 @@ export default async function AdminRegistrationsPage({ params, searchParams }: {
 
   const bank = getOrgBankDetails();
   const draft = reminderDraft(locale as Locale, hasBankDetails(bank) ? { name: bank.name, iban: formatIbanForDisplay(bank.iban) } : null);
+
+  // A list that failed to load must never read as "nobody registered".
+  if (registrationsError) {
+    console.error("[registrations] list failed:", registrationsError.code, registrationsError.message);
+    const t = await getTranslations("admin");
+    return (
+      <div className="py-8">
+        <p role="alert" className="rounded-lg bg-red px-5 py-4 text-[16px] font-bold text-paper">{t("regLoadFailed")}</p>
+      </div>
+    );
+  }
 
   return (
     <div className="py-8">
