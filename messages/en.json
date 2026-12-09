@@ -576,7 +576,10 @@
       "opsNote": "Your contribution goes to the cause in full.",
       "introPledge": "You're registered for {event}, and your place is confirmed. Thank you for the contribution you pledged.",
       "whatNextPledge": "Santamore is being registered and our bank account is on its way. As soon as it opens we'll email you the transfer details.",
-      "introFree": "You're registered for {event}, and your place is confirmed."
+      "introFree": "You're registered for {event}, and your place is confirmed.",
+      "entryTitle": "Your entry code",
+      "entryBody": "{count, plural, one {Show this code at the entrance. It admits one person.} other {Show this code at the entrance. It admits # people.}}",
+      "entryLink": "Open your entry code"
     },
     "pledge": {
       "subject": "Your pledge to {campaign}",
@@ -587,6 +590,15 @@
       "reference": "Your reference: {reference}",
       "nothingToPay": "There is nothing to pay today. Once your transfer arrives, your gift appears in our public ledger.",
       "ledgerCta": "The public ledger"
+    },
+    "entry": {
+      "subject": "Your entry code — {event}",
+      "greeting": "Hi {name},",
+      "intro": "Here is your entry code for {event}.",
+      "title": "Your entry code",
+      "body": "{count, plural, one {Show this code at the entrance. It admits one person.} other {Show this code at the entrance. It admits # people.}}",
+      "link": "Open your entry code",
+      "keep": "Keep this email: we scan the code at the door."
     }
   },
   "admin": {
@@ -746,7 +758,6 @@
     "regDetailPhone": "Phone",
     "regDetailChoice": "Chose",
     "regDetailLastMessage": "Last message",
-    "regDetailGuests": "{count, plural, one {# guest} other {# guests}}",
     "regSeatUnnamed": "name to follow",
     "regRecordPaymentLead": "When the contribution arrives, it is recorded with the rest of the money.",
     "regRecordPayment": "Money, incoming",
@@ -2129,7 +2140,24 @@
     "pledgeWithdrawConfirm": "Confirm withdrawal",
     "pledgeWithdrawn": "Withdrawn.",
     "pledgeRestore": "Restore",
-    "pledgeRestored": "Restored."
+    "pledgeRestored": "Restored.",
+    "regColArrived": "Arrived",
+    "regEntryHeading": "At the door: {arrived} of {count} in",
+    "regEntryOpen": "Open the entry page",
+    "regCheckIn": "Check in",
+    "regCheckInAll": "Check in all {count}",
+    "regCheckInUndo": "Undo",
+    "regEntrySend": "Send entry code",
+    "regEntrySendAgain": "Send entry code again",
+    "regEntrySendBulk": "Send entry codes",
+    "regEntrySentOn": "sent {date}",
+    "regEntrySent": "{sent, plural, =0 {No entry code was sent.} one {One entry code sent.} other {# entry codes sent.}} {skipped, plural, =0 {} one {One was left out: cancelled, a guest's seat, or no email address.} other {# were left out: cancelled, guests' seats, or no email address.}}",
+    "regEntryNotReady": "Entry codes are not in the database yet. Apply migration 0097 first.",
+    "regArrived": {
+      "all": "everyone in",
+      "some": "some in",
+      "none": "nobody in"
+    }
   },
   "forms": {
     "nameLabel": "Full name",
@@ -2349,7 +2377,9 @@
     "progressRaisedFor": "raised so far for {cause}",
     "progressDonors": "{count, plural, one {# donor} other {# donors}}",
     "progressEventDay": "{amount} on the event day",
-    "share": "Share this event"
+    "share": "Share this event",
+    "entryCodeTitle": "Your entry code",
+    "entryCodeHint": "{count, plural, one {Show this code at the entrance. It admits one person. It is in your email too.} other {Show this code at the entrance. It admits # people. It is in your email too.}}"
   },
   "gallery": {
     "eyebrow": "Gallery",
@@ -2790,5 +2820,20 @@
     "deletedBody": "It is gone from our storage and this link no longer works.",
     "missingTitle": "This photo isn't here",
     "missingBody": "It may have been deleted. Ask the volunteer who took it to show the code again."
+  },
+  "entry": {
+    "title": "Your entry code",
+    "qrAlt": "Your entry code as a QR code",
+    "show": "{count, plural, one {Show this code at the entrance. It admits one person.} other {Show this code at the entrance. It admits # people.}}",
+    "unnamed": "Guest {number}",
+    "arrivedAt": "in at {time}",
+    "usedAt": "Already used. Checked in at {time}.",
+    "someIn": "{arrived} of {count} are in.",
+    "cancelled": "This registration was cancelled.",
+    "checkIn": "Check in",
+    "checkInAll": "{count, plural, one {Check in} other {Check in all #}}",
+    "undo": "Undo",
+    "failed": "Could not save the check-in. Try again.",
+    "contribution": "Contribution: {pledged} pledged, {received} received"
   }
 }

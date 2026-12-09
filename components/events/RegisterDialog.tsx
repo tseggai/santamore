@@ -7,8 +7,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchRegistrationState, type RegisterResult, type RegistrationConfirmation, type RegistrationState } from "@/app/[locale]/(site)/dogadjaji/actions";
 import { SignInForm } from "@/components/admin/SignInForm";
 import { SepaPanel } from "@/components/donate/SepaPanel";
+import { QrImage } from "@/components/QrImage";
 import { RegistrationForm, type TierOption } from "@/components/events/RegistrationForm";
 import { ReservationForm } from "@/components/events/ReservationForm";
+import { entryPath } from "@/lib/entry";
 import { formatCents } from "@/lib/money";
 import { hasBankDetails } from "@/lib/org";
 import type { Locale } from "@/i18n/routing";
@@ -222,6 +224,15 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
                     <p className="mt-3 rounded-lg bg-paper px-4 py-3 text-[14.5px] text-sea">{t("seeYouThere")}</p>
                   )}
                 </div>
+                {confirmation.entryCode ? (
+                  <div className="mt-4 rounded-lg bg-mist p-4 text-center">
+                    <p className="text-[16px] font-bold">{t("entryCodeTitle")}</p>
+                    <div className="mt-3 flex justify-center">
+                      <QrImage value={`${window.location.origin}${entryPath(confirmation.entryCode)}`} alt={t("entryCodeTitle")} size={200} />
+                    </div>
+                    <p className="mt-3 text-[14.5px] leading-relaxed text-black/70">{t("entryCodeHint", { count: 1 + confirmation.guests.length })}</p>
+                  </div>
+                ) : null}
                 <p className="mt-4 text-[14px] leading-relaxed text-black/65">{t("confirmationSent", { email: confirmation.email })}</p>
                 <div className="mt-5 flex flex-wrap gap-2">
                   <button

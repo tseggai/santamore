@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { buildEntryEmail } from "@/lib/email/entry";
 import { sendEmail } from "@/lib/email/send";
+import { cleanEntryCode } from "@/lib/entry";
 import { formatCents } from "@/lib/money";
 import { MESSAGE_BODY_MAX, MESSAGE_RECIPIENTS_MAX, MESSAGE_SUBJECT_MAX, fillMessage } from "@/lib/registrations";
 import { isStaffRole } from "@/lib/roles";
@@ -155,6 +157,112 @@ export async function messageRegistrants(input: unknown): Promise<MessageResult>
 
   // Best effort: before migration 0095 the column is not there, and the messages have gone all the same.
   if (reached.length > 0) await supabase.from("registrations").update({ reminded_at: new Date().toISOString() }).in("id", reached);
+
+  revalidatePath("/[locale]/admin/dogadjaji", "layout");
+  return { ok: sent > 0, sent, skipped: ids.length - sent };
+}
+
+/** The signed-in member of staff, or null: for the actions here that must not lean on row-level security alone. */
+async function staffSession() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  return isStaffRole(profile?.role) ? { supabase, user } : null;
+}
+
+export interface CheckInResult {
+  ok: boolean;
+  /** Entry codes are not in the database yet (migration 0097). */
+  notReady?: boolean;
+}
+
+/**
+ * The door: mark people as arrived, or take the mark back when it was a
+ * slip. A person is checked in once: the first time stands, so a second
+ * scan of the same code changes nothing and the page says "already used".
+ * A cancelled registration admits nobody.
+ */
+export async function setCheckedIn(input: unknown): Promise<CheckInResult> {
+  const parsed = z.object({ ids: z.array(z.string().uuid()).min(1).max(100), present: z.boolean() }).safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const staff = await staffSession();
+  if (!staff) return { ok: false };
+  const { ids, present } = parsed.data;
+
+  const change = staff.supabase.from("registrations").update(present ? { checked_in_at: new Date().toISOString(), checked_in_by: staff.user.id } : { checked_in_at: null, checked_in_by: null }).in("id", ids).neq("status", "cancelled");
+  const { error } = await (present ? change.is("checked_in_at", null) : change);
+  // 42703 / PGRST204: the columns are not there yet.
+  if (error) return { ok: false, notReady: error.code === "42703" || error.code === "PGRST204" };
+
+  revalidatePath("/[locale]/admin/dogadjaji", "layout");
+  return { ok: true };
+}
+
+export interface EntrySendResult {
+  ok: boolean;
+  sent: number;
+  skipped: number;
+  /** Entry codes are not in the database yet (migration 0097). */
+  notReady?: boolean;
+}
+
+/**
+ * Email people their entry code: the QR picture they show at the door.
+ * One email per booking, to the person who registered; it says how many
+ * people the code admits. Cancelled bookings and those without an address
+ * are left out. Like messageRegistrants, this sends from our address, so
+ * it checks the role itself.
+ */
+export async function sendEntryCodes(input: unknown): Promise<EntrySendResult> {
+  const none = { ok: false, sent: 0, skipped: 0 };
+  const parsed = z.object({ ids: z.array(z.string().uuid()).min(1).max(MESSAGE_RECIPIENTS_MAX), locale: z.enum(["me", "en", "ru"]) }).safeParse(input);
+  if (!parsed.success) return none;
+  const staff = await staffSession();
+  if (!staff) return none;
+  const { ids, locale } = parsed.data;
+
+  const { data: rows, error } = await staff.supabase.from("registrations").select("*").in("id", ids);
+  if (error || !rows) return none;
+  const bookings = (rows as Record<string, unknown>[]).filter((row) => !row.party_of && row.status !== "cancelled" && typeof row.participant_email === "string" && row.participant_email.trim());
+  if (bookings.length > 0 && bookings.every((row) => !cleanEntryCode(row.entry_code as string | null))) return { ...none, notReady: true };
+
+  const [{ data: events }, { data: guestRows }] = await Promise.all([
+    staff.supabase.from("events").select("id, name, starts_at, venue").in("id", [...new Set(bookings.map((row) => row.event_id as string))]),
+    staff.supabase.from("registrations").select("party_of").in("party_of", bookings.map((row) => row.id as string)).neq("status", "cancelled").limit(5000),
+  ]);
+  const eventOf = new Map(((events ?? []) as { id: string; name: string; starts_at: string | null; venue: string | null }[]).map((event) => [event.id, event]));
+  const guestsOf = new Map<string, number>();
+  for (const guest of (guestRows ?? []) as { party_of: string }[]) guestsOf.set(guest.party_of, (guestsOf.get(guest.party_of) ?? 0) + 1);
+
+  let sent = 0;
+  const reached: string[] = [];
+  for (const row of bookings) {
+    const code = cleanEntryCode(row.entry_code as string | null);
+    const event = eventOf.get(row.event_id as string);
+    if (!code || !event) continue;
+    try {
+      await sendEmail(
+        await buildEntryEmail({
+          locale,
+          name: ((row.participant_name as string | null) ?? "").trim(),
+          email: (row.participant_email as string).trim(),
+          eventName: event.name,
+          startsAt: event.starts_at,
+          venue: event.venue,
+          code,
+          people: 1 + (guestsOf.get(row.id as string) ?? 0),
+        }),
+      );
+      sent += 1;
+      reached.push(row.id as string);
+    } catch (cause) {
+      console.error("[registrations] entry code not sent:", cause instanceof Error ? cause.message : cause);
+    }
+  }
+  if (reached.length > 0) await staff.supabase.from("registrations").update({ entry_sent_at: new Date().toISOString() }).in("id", reached);
 
   revalidatePath("/[locale]/admin/dogadjaji", "layout");
   return { ok: sent > 0, sent, skipped: ids.length - sent };

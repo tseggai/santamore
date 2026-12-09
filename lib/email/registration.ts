@@ -3,6 +3,7 @@ import "server-only";
 import { getTranslations } from "next-intl/server";
 
 import { bankLines } from "@/lib/email/donation";
+import { entryBlock, entryLinks } from "@/lib/email/entry";
 import { formatCents, type Cents } from "@/lib/money";
 import { isPledgeMode } from "@/lib/org";
 import type { Locale } from "@/i18n/routing";
@@ -17,6 +18,8 @@ export interface RegistrationEmailInput {
   tierLabel: string | null;
   reference: string;
   amountDueCents: Cents;
+  /** A gathering: the code to show at the door, and how many people it admits. */
+  entry?: { code: string; people: number } | null;
 }
 
 function escapeHtml(value: string): string {
@@ -31,7 +34,8 @@ function escapeHtml(value: string): string {
  * Registration confirmation. Entry is by voluntary contribution: when the
  * participant pledged one, the transfer details follow; when they pledged
  * nothing, the place is simply confirmed. The copy says where the money
- * goes, keeping the 100%-to-the-cause promise clean.
+ * goes, keeping the 100%-to-the-cause promise clean. A gathering's email
+ * also carries the entry code, as a QR picture, to be scanned at the door.
  */
 export async function buildRegistrationEmail(
   input: RegistrationEmailInput,
@@ -55,6 +59,9 @@ export async function buildRegistrationEmail(
       : []),
   ];
   const intro = pledged ? t(awaitingAccount ? "introPledge" : "intro", { event: input.eventName }) : t("introFree", { event: input.eventName });
+  const entry = input.entry
+    ? entryBlock({ title: t("entryTitle"), body: t("entryBody", { count: input.entry.people }), link: t("entryLink") }, entryLinks(input.entry.code, input.locale))
+    : null;
 
   const text = [
     t("greeting", { name: input.name }),
@@ -64,6 +71,7 @@ export async function buildRegistrationEmail(
     ...rows.map(([label, value]) => `${label}: ${value}`),
     "",
     ...(pledged ? [t(awaitingAccount ? "whatNextPledge" : "whatNext")] : []),
+    ...(entry ? ["", ...entry.text, ""] : []),
     t("opsNote"),
   ].join("\n");
 
@@ -81,6 +89,7 @@ export async function buildRegistrationEmail(
       .join("\n    ")}
   </div>
   ${pledged ? `<p>${escapeHtml(t(awaitingAccount ? "whatNextPledge" : "whatNext"))}</p>` : ""}
+  ${entry ? entry.html : ""}
   <p style="color:rgba(54,67,75,0.75);font-size:13px;">${escapeHtml(t("opsNote"))}</p>
 </div>`;
 

@@ -27,6 +27,10 @@ interface Row {
   created_at: string | null;
   /** Migration 0095; absent before it. */
   reminded_at?: string | null;
+  /** Migration 0097; absent before it. */
+  entry_code?: string | null;
+  entry_sent_at?: string | null;
+  checked_in_at?: string | null;
   profile: { full_name: string | null } | { full_name: string | null }[] | null;
 }
 
@@ -62,7 +66,7 @@ export default async function AdminRegistrationsPage({ params, searchParams }: {
   const guestsOf = new Map<string, RegistrationListRow["guests"]>();
   for (const row of all) {
     if (!row.party_of || row.status === "cancelled") continue;
-    guestsOf.set(row.party_of, [...(guestsOf.get(row.party_of) ?? []), { id: row.id, name: row.participant_name, tier_label: row.tier_label }]);
+    guestsOf.set(row.party_of, [...(guestsOf.get(row.party_of) ?? []), { id: row.id, name: row.participant_name, tier_label: row.tier_label, checked_in_at: row.checked_in_at ?? null }]);
   }
   // A guest is a place, not a registration of its own: it is listed under the person who brought it.
   const rows: RegistrationListRow[] = all
@@ -84,6 +88,9 @@ export default async function AdminRegistrationsPage({ params, searchParams }: {
       status: row.status,
       created_at: row.created_at,
       reminded_at: row.reminded_at ?? null,
+      entry_code: row.entry_code ?? null,
+      entry_sent_at: row.entry_sent_at ?? null,
+      checked_in_at: row.checked_in_at ?? null,
       guests: guestsOf.get(row.id) ?? [],
     }));
 
