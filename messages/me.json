@@ -2179,7 +2179,8 @@
     "boothAlbumFailed": "Link nije poslat. Pokušajte ponovo.",
     "boothAlbumNotReady": "Za album je prvo potrebna migracija 0098.",
     "boothRemovalRequests": "{count, plural, one {Jedna osoba traži da se fotografija ukloni. Označena je ispod.} few {Traži se uklanjanje # fotografije. Označene su ispod.} other {Traži se uklanjanje # fotografija. Označene su ispod.}}",
-    "boothTagRemoval": "Traži se uklanjanje"
+    "boothTagRemoval": "Traži se uklanjanje",
+    "regLoadFailed": "Prijave nijesu učitane. Ništa nije izgubljeno: bezbjedne su u bazi. Osvježite stranicu i javite nam ako se ovo ponovi."
   },
   "forms": {
     "nameLabel": "Ime i prezime",

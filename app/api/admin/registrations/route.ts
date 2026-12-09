@@ -55,7 +55,7 @@ export async function GET(request: Request) {
   const { data } = await supabase
     .from("registrations")
     .select(
-      "participant_name, participant_email, participant_phone, distance, shirt_size, tier_label, bib_number, waiver_signed_at, waiver_version, amount_due_cents, amount_paid_cents, payment_reference, status, profile:profiles(full_name), event:events(name)",
+      "participant_name, participant_email, participant_phone, distance, shirt_size, tier_label, bib_number, waiver_signed_at, waiver_version, amount_due_cents, amount_paid_cents, payment_reference, status, profile:profiles!user_id(full_name), event:events(name)",
     )
     .eq("event_id", eventId)
     .order("status", { ascending: true });
