@@ -607,7 +607,8 @@
       "intro": "{count, plural, one {Thank you for coming to {event}. The photo from our photo booth is ready.} other {Thank you for coming to {event}. The # photos from our photo booth are ready.}}",
       "link": "Open the photos",
       "how": "Find yours, add a Santamore frame and share it or save it.",
-      "remove": "If you would rather a photo of you was not there, open it and ask us to remove it. This link is for the people who came; please do not pass it on."
+      "remove": "If you would rather a photo of you was not there, open it and ask us to remove it. This link is for the people who came; please do not pass it on.",
+      "yours": "{count, plural, one {Your photo} other {Your photos}}"
     }
   },
   "admin": {
@@ -2180,7 +2181,35 @@
     "boothAlbumNotReady": "The album needs migration 0098 first.",
     "boothRemovalRequests": "{count, plural, one {One person asked for a photo to be removed. It is marked below.} other {# photos have been asked to be removed. They are marked below.}}",
     "boothTagRemoval": "Asked to be removed",
-    "regLoadFailed": "The registrations could not be loaded. Nothing is lost: they are safe in the database. Reload the page, and tell us if this stays."
+    "regLoadFailed": "The registrations could not be loaded. Nothing is lost: they are safe in the database. Reload the page, and tell us if this stays.",
+    "eventsTabDoor": "Door",
+    "doorTitle": "Door",
+    "doorIntro": "Scan entry codes as people arrive. The camera stays open between guests.",
+    "doorNoEvents": "There are no events yet.",
+    "doorEvent": "Event",
+    "doorCount": "in / expected",
+    "doorStart": "Open the camera",
+    "doorStarting": "Opening…",
+    "doorReady": "Point the camera at an entry code.",
+    "doorCameraDenied": "The camera is blocked for this site. Allow it in the browser's settings, then try again.",
+    "doorCameraNone": "This device has no camera the browser can use.",
+    "doorIn": "Checked in",
+    "doorParty": "{arrived} of {count} in. Who is here?",
+    "doorUsed": "Already used. Checked in at {time}.",
+    "doorOtherEvent": "This code is for another event: {event}",
+    "doorCancelled": "This registration was cancelled.",
+    "doorNotOurs": "Not a Santamore entry code.",
+    "doorFailed": "Could not check this code. Try again.",
+    "doorUnnamed": "Guest {number}",
+    "doorContribution": "Contribution: {pledged} pledged, {received} received",
+    "boothPeopleTitle": "Who is in this photo?",
+    "boothPeopleHint": "Add names from the guest list, as many as are in the picture. Their own photos come first in their email.",
+    "boothPeoplePlaceholder": "Name on the guest list",
+    "boothPeopleAdd": "Add",
+    "boothPeopleRemove": "Remove {name}",
+    "boothPeopleNoMatch": "No single guest matches that. Pick a name from the suggestions.",
+    "boothPeopleFailed": "Could not save the name. Try again.",
+    "boothShowQrNames": "QR and names"
   },
   "forms": {
     "nameLabel": "Full name",
@@ -2854,7 +2883,9 @@
     "removalAsk": "Ask us to remove it",
     "removalYes": "Yes, ask to remove it",
     "removalAsked": "Thank you. We have your request and will take this photo down.",
-    "removalFailed": "Could not send the request. Try again."
+    "removalFailed": "Could not send the request. Try again.",
+    "albumYours": "Your photos",
+    "albumAll": "All photos"
   },
   "entry": {
     "title": "Your entry code",

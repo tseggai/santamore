@@ -607,7 +607,8 @@
       "intro": "{count, plural, one {Hvala što ste došli na {event}. Fotografija iz našeg foto-kutka je spremna.} few {Hvala što ste došli na {event}. # fotografije iz našeg foto-kutka su spremne.} other {Hvala što ste došli na {event}. # fotografija iz našeg foto-kutka je spremno.}}",
       "link": "Otvorite fotografije",
       "how": "Nađite svoju, dodajte Santamore ram i podijelite je ili sačuvajte.",
-      "remove": "Ako ne želite da vaša fotografija bude tu, otvorite je i zatražite da je uklonimo. Ovaj link je za ljude koji su došli; molimo vas da ga ne prosljeđujete."
+      "remove": "Ako ne želite da vaša fotografija bude tu, otvorite je i zatražite da je uklonimo. Ovaj link je za ljude koji su došli; molimo vas da ga ne prosljeđujete.",
+      "yours": "{count, plural, one {Vaša fotografija} other {Vaše fotografije}}"
     }
   },
   "admin": {
@@ -2180,7 +2181,35 @@
     "boothAlbumNotReady": "Za album je prvo potrebna migracija 0098.",
     "boothRemovalRequests": "{count, plural, one {Jedna osoba traži da se fotografija ukloni. Označena je ispod.} few {Traži se uklanjanje # fotografije. Označene su ispod.} other {Traži se uklanjanje # fotografija. Označene su ispod.}}",
     "boothTagRemoval": "Traži se uklanjanje",
-    "regLoadFailed": "Prijave nijesu učitane. Ništa nije izgubljeno: bezbjedne su u bazi. Osvježite stranicu i javite nam ako se ovo ponovi."
+    "regLoadFailed": "Prijave nijesu učitane. Ništa nije izgubljeno: bezbjedne su u bazi. Osvježite stranicu i javite nam ako se ovo ponovi.",
+    "eventsTabDoor": "Ulaz",
+    "doorTitle": "Ulaz",
+    "doorIntro": "Skenirajte ulazne kodove kako ljudi pristižu. Kamera ostaje otvorena između gostiju.",
+    "doorNoEvents": "Još nema događaja.",
+    "doorEvent": "Događaj",
+    "doorCount": "ušlo / očekuje se",
+    "doorStart": "Otvori kameru",
+    "doorStarting": "Otvaram…",
+    "doorReady": "Usmjerite kameru na ulazni kod.",
+    "doorCameraDenied": "Kamera je blokirana za ovaj sajt. Dozvolite je u podešavanjima pregledača, pa pokušajte ponovo.",
+    "doorCameraNone": "Ovaj uređaj nema kameru koju pregledač može da koristi.",
+    "doorIn": "Ulazak potvrđen",
+    "doorParty": "Ušlo {arrived} od {count}. Ko je tu?",
+    "doorUsed": "Već iskorišćen. Ulazak potvrđen u {time}.",
+    "doorOtherEvent": "Ovaj kod je za drugi događaj: {event}",
+    "doorCancelled": "Ova prijava je otkazana.",
+    "doorNotOurs": "Ovo nije Santamore ulazni kod.",
+    "doorFailed": "Kod nije provjeren. Pokušajte ponovo.",
+    "doorUnnamed": "Gost {number}",
+    "doorContribution": "Prilog: obećano {pledged}, primljeno {received}",
+    "boothPeopleTitle": "Ko je na ovoj fotografiji?",
+    "boothPeopleHint": "Dodajte imena sa spiska gostiju, koliko god ih je na slici. Njihove fotografije su prve u poruci koju dobiju.",
+    "boothPeoplePlaceholder": "Ime sa spiska gostiju",
+    "boothPeopleAdd": "Dodaj",
+    "boothPeopleRemove": "Ukloni: {name}",
+    "boothPeopleNoMatch": "Tome ne odgovara tačno jedan gost. Izaberite ime iz ponuđenih.",
+    "boothPeopleFailed": "Ime nije sačuvano. Pokušajte ponovo.",
+    "boothShowQrNames": "QR i imena"
   },
   "forms": {
     "nameLabel": "Ime i prezime",
@@ -2854,7 +2883,9 @@
     "removalAsk": "Zatražite uklanjanje",
     "removalYes": "Da, zatraži uklanjanje",
     "removalAsked": "Hvala. Primili smo vaš zahtjev i uklonićemo ovu fotografiju.",
-    "removalFailed": "Zahtjev nije poslat. Pokušajte ponovo."
+    "removalFailed": "Zahtjev nije poslat. Pokušajte ponovo.",
+    "albumYours": "Vaše fotografije",
+    "albumAll": "Sve fotografije"
   },
   "entry": {
     "title": "Vaš ulazni kod",

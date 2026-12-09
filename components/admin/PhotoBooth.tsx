@@ -4,8 +4,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import { deleteEventPhoto, photoWasOpened, recordEventPhoto, saveBoothSettings, sendAlbumNow } from "@/app/[locale]/admin/(protected)/dogadjaji/foto/actions";
+import { deleteEventPhoto, photoWasOpened, recordEventPhoto, saveBoothSettings, sendAlbumNow, setPhotoPerson } from "@/app/[locale]/admin/(protected)/dogadjaji/foto/actions";
 import { QrImage } from "@/components/QrImage";
+import { findGuest, type GuestOption } from "@/lib/photo-people";
 import { describeUploadError, downscaleToJpeg } from "@/lib/images";
 import { PHOTO_BUCKET, SLOGAN_KEYS, SLOGAN_MAX, type BoothSettings, type SloganChoice } from "@/lib/photo-booth";
 import { createClient } from "@/lib/supabase/client";
@@ -29,6 +30,8 @@ export interface BoothPhoto {
   inGallery: boolean;
   /** Someone asked, from the album, for it to be taken down. */
   removalRequested: boolean;
+  /** The guests named in it. */
+  people: { id: string; label: string }[];
   /** A short-lived signed URL for the thumbnail; null when the object is gone. */
   url: string | null;
 }
@@ -56,6 +59,7 @@ export function PhotoBooth({
   settings,
   photos,
   album = null,
+  guests = null,
   ready,
   linkBase,
 }: {
@@ -65,6 +69,8 @@ export function PhotoBooth({
   photos: BoothPhoto[];
   /** Null until the event has photographs, and before migration 0098. */
   album?: BoothAlbum | null;
+  /** The event's guest list, to name who is in a photograph; null before migration 0099. */
+  guests?: GuestOption[] | null;
   /** False until migration 0093 is applied: the booth explains instead of failing on the first photograph. */
   ready: boolean;
   /** https://…/me/foto/ — the code is appended. */
@@ -83,6 +89,8 @@ export function PhotoBooth({
   const [error, setError] = useState<string | null>(null);
   /** The photograph whose code is on screen: the one just taken, or one reopened from the list. */
   const [shown, setShown] = useState<{ id: string; code: string; opened: boolean } | null>(null);
+  const [nameText, setNameText] = useState("");
+  const [nameNote, setNameNote] = useState<string | null>(null);
   const [albumNote, setAlbumNote] = useState<string | null>(null);
   const [sendingAlbum, setSendingAlbum] = useState(false);
 
@@ -164,6 +172,24 @@ export function PhotoBooth({
     if (!album) return;
     await navigator.clipboard.writeText(album.url).then(() => setAlbumNote(t("boothAlbumCopied")), () => setAlbumNote(album.url));
   };
+  // Naming who is in the photograph on screen: a name from the guest list, as many as are in the picture.
+  const shownPhoto = shown ? (photos.find((photo) => photo.id === shown.id) ?? null) : null;
+  const name = async (photoId: string, registrationId: string, named: boolean) => {
+    const result = await setPhotoPerson({ photoId, registrationId, named }).catch(() => ({ ok: false }));
+    setNameNote(result.ok ? null : t("boothPeopleFailed"));
+    if (result.ok) router.refresh();
+  };
+  const addName = async () => {
+    if (!shown || !guests) return;
+    const guest = findGuest(nameText, guests);
+    if (!guest) {
+      setNameNote(t("boothPeopleNoMatch"));
+      return;
+    }
+    setNameText("");
+    await name(shown.id, guest.id, true);
+  };
+
   // Requests to take a photograph down come first: they are waiting on staff.
   const listed = [...photos].sort((a, b) => Number(b.removalRequested) - Number(a.removalRequested));
   const requests = photos.filter((photo) => photo.removalRequested).length;
@@ -239,6 +265,53 @@ export function PhotoBooth({
                   <p role="status" className="mt-1 text-[14px] text-black/55">{t("boothWaiting")} {t("boothUnopenedNote")}</p>
                 </>
               )}
+              {guests && guests.length > 0 ? (
+                <div className="mt-5 border-t-[0.5px] border-line pt-4 text-left">
+                  <p className="text-[15px] font-bold">{t("boothPeopleTitle")}</p>
+                  <p className="mt-0.5 text-[14px] leading-relaxed text-black/60">{t("boothPeopleHint")}</p>
+                  {shownPhoto && shownPhoto.people.length > 0 ? (
+                    <ul className="mt-2 flex flex-wrap gap-1.5">
+                      {shownPhoto.people.map((person) => (
+                        <li key={person.id} className="inline-flex items-center gap-1 rounded-lg bg-paper py-1 pl-3 pr-1 text-[14.5px] font-semibold">
+                          {person.label}
+                          <button type="button" onClick={() => void name(shown.id, person.id, false)} aria-label={t("boothPeopleRemove", { name: person.label })} title={t("boothPeopleRemove", { name: person.label })} className="flex h-7 w-7 items-center justify-center rounded-md text-[16px] leading-none hover:bg-mist-2 hover:text-red-dark">
+                            ×
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <form
+                    className="mt-2 flex gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void addName();
+                    }}
+                  >
+                    <input
+                      list="boothGuests"
+                      value={nameText}
+                      onChange={(event) => {
+                        setNameText(event.target.value);
+                        setNameNote(null);
+                      }}
+                      placeholder={t("boothPeoplePlaceholder")}
+                      aria-label={t("boothPeoplePlaceholder")}
+                      autoComplete="off"
+                      className={`${fieldClass} mt-0 min-w-0 flex-1`}
+                    />
+                    <datalist id="boothGuests">
+                      {guests.map((guest) => (
+                        <option key={guest.id} value={guest.label} />
+                      ))}
+                    </datalist>
+                    <button type="submit" disabled={!nameText.trim()} className="shrink-0 rounded-lg bg-ink px-5 text-[15px] font-bold text-paper disabled:opacity-40">
+                      {t("boothPeopleAdd")}
+                    </button>
+                  </form>
+                  {nameNote ? <p role="alert" className="mt-1.5 text-[14px] font-semibold text-red-dark">{nameNote}</p> : null}
+                </div>
+              ) : null}
               <button type="button" onClick={next} className="mt-4 rounded-lg bg-red px-6 py-3.5 text-[16px] font-bold text-paper transition-colors hover:bg-red-dark">
                 {t("boothNext")}
               </button>
@@ -307,9 +380,10 @@ export function PhotoBooth({
                       <span className="ml-2 text-black/55">· {photo.isMinor ? t("boothMinorTag") : photo.inGallery ? t("boothTagGallery") : photo.opened ? "✓" : t("boothTagUnopened")}</span>
                     </p>
                     {photo.removalRequested ? <p className="mt-1 text-[14px] font-bold text-red-dark">{t("boothTagRemoval")}</p> : null}
+                    {photo.people.length > 0 ? <p className="mt-1 truncate text-[14px] font-semibold" title={photo.people.map((person) => person.label).join(", ")}>{photo.people.map((person) => person.label).join(", ")}</p> : null}
                     <div className="mt-1.5 flex gap-1.5">
                       <button type="button" onClick={() => { setShown({ id: photo.id, code: photo.code, opened: photo.opened }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="flex-1 rounded-lg bg-paper px-2 py-2 text-[14px] font-semibold hover:bg-mist-2">
-                        {t("boothShowQr")}
+                        {guests && guests.length > 0 ? t("boothShowQrNames") : t("boothShowQr")}
                       </button>
                       <button type="button" onClick={() => void remove(photo)} aria-label={t("boothDelete")} title={t("boothDelete")} className="rounded-lg bg-paper px-3 py-2 text-[16px] leading-none hover:bg-mist-2 hover:text-red-dark">
                         ×

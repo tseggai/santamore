@@ -3,7 +3,9 @@ import "server-only";
 import { buildAlbumEmail } from "@/lib/email/album";
 import { sendEmail } from "@/lib/email/send";
 import { albumDue, albumPath, albumRecipients, cleanAlbumCode, cleanPhotoId, type AlbumBooking } from "@/lib/photo-album";
+import { cleanEntryCode } from "@/lib/entry";
 import { PHOTO_BUCKET, boothSettings, type BoothSettings } from "@/lib/photo-booth";
+import { ownPhotoIds } from "@/lib/photo-people";
 import { siteOrigin } from "@/lib/site";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { routing, type Locale } from "@/i18n/routing";
@@ -48,6 +50,27 @@ export async function findAlbum(rawCode: string): Promise<AlbumRecord | null> {
   };
 }
 
+/**
+ * The album's photographs that are one person's own: those a volunteer
+ * named them, or a guest of theirs, in. The person is known by the entry
+ * code their album link carries. Empty when the code is not this event's,
+ * when nobody was named, and before migration 0099.
+ */
+export async function albumOwnPhotos(album: AlbumRecord, rawEntryCode: string | null | undefined): Promise<string[]> {
+  const entryCode = cleanEntryCode(rawEntryCode);
+  if (!entryCode) return [];
+  const service = createServiceClient();
+  const { data: person, error } = await service.from("registrations").select("id, party_of, event_id").eq("entry_code", entryCode).maybeSingle();
+  if (error || !person || person.event_id !== album.event.id) return [];
+  const bookingId = (person.party_of as string | null) ?? (person.id as string);
+  const { data: guests } = await service.from("registrations").select("id").eq("party_of", bookingId).limit(100);
+  const ids = [bookingId, ...((guests ?? []) as { id: string }[]).map((guest) => guest.id)];
+  const { data: tags, error: tagError } = await service.from("event_photo_people").select("photo_id").in("registration_id", ids).limit(1000);
+  if (tagError || !tags) return [];
+  const named = new Set((tags as { photo_id: string }[]).map((tag) => tag.photo_id));
+  return album.photos.filter((photo) => named.has(photo.id)).map((photo) => photo.id);
+}
+
 /** One of the album's pictures, for the route that serves it; null when it is not in this album or is gone. */
 export async function readAlbumPhoto(rawCode: string, rawPhotoId: string): Promise<Blob | null> {
   const photoId = cleanPhotoId(rawPhotoId);
@@ -78,6 +101,9 @@ export async function albumCodeFor(eventId: string): Promise<string | null> {
   return cleanAlbumCode((data as { album_code?: string | null }).album_code);
 }
 
+/** How many of a person's own photographs a letter shows; the rest are a tap away in the album. */
+const OWN_IN_EMAIL = 6;
+
 export interface AlbumSendResult {
   /** Letters sent. */
   sent: number;
@@ -103,7 +129,9 @@ export async function sendAlbumLinks(options: { eventId?: string; now?: number }
 
   const result: AlbumSendResult = { sent: 0, events: 0 };
   for (const event of events) {
-    const { count } = await service.from("event_photos").select("id", { count: "exact", head: true }).eq("event_id", event.id).eq("is_minor", false);
+    const { data: photoRows } = await service.from("event_photos").select("id").eq("event_id", event.id).eq("is_minor", false).order("created_at", { ascending: false }).limit(1000);
+    const inAlbum = ((photoRows ?? []) as { id: string }[]).map((photo) => photo.id);
+    const count = inAlbum.length;
     if (!count) continue;
     const { data: rows, error } = await service.from("registrations").select("*").eq("event_id", event.id).limit(5000);
     if (error || !rows) continue;
@@ -122,11 +150,36 @@ export async function sendAlbumLinks(options: { eventId?: string; now?: number }
     const code = await albumCodeFor(event.id);
     if (!code) return { ...result, notReady: true };
 
+    // Who was named in which photograph, so each letter can put the person's own first. No table yet (before 0099): no names.
+    const bookingOf = new Map(bookings.map((row) => [row.id, row.partyOf ?? row.id]));
+    const entryCodeOf = new Map((rows as Record<string, unknown>[]).map((row) => [row.id as string, cleanEntryCode(row.entry_code as string | null)]));
+    const { data: tagRows } = await service.from("event_photo_people").select("photo_id, registration_id").in("photo_id", inAlbum).limit(5000);
+    const tags = ((tagRows ?? []) as { photo_id: string; registration_id: string }[]).map((tag) => ({ photoId: tag.photo_id, registrationId: tag.registration_id }));
+    const origin = siteOrigin();
+
     let sentHere = 0;
     for (const recipient of recipients) {
       const locale = (routing.locales as readonly string[]).includes(recipient.locale ?? "") ? (recipient.locale as Locale) : routing.defaultLocale;
       try {
-        await sendEmail(await buildAlbumEmail({ locale, name: recipient.name, email: recipient.email, eventName: event.name, url: `${siteOrigin()}/${locale}${albumPath(code)}`, photos: count }));
+        const own = ownPhotoIds(recipient.ids, tags, bookingOf);
+        const entryCode = recipient.ids.map((id) => entryCodeOf.get(id)).find(Boolean) ?? null;
+        await sendEmail(
+          await buildAlbumEmail({
+            locale,
+            name: recipient.name,
+            email: recipient.email,
+            eventName: event.name,
+            // The link carries who it was sent to, so the album can open on their own photographs.
+            url: `${origin}/${locale}${albumPath(code)}${entryCode && own.length > 0 ? `?moje=${entryCode}` : ""}`,
+            photos: count,
+            own: own.slice(0, OWN_IN_EMAIL).map((photoId) => ({
+              page: `${origin}/${locale}${albumPath(code, photoId)}`,
+              // A small copy through the site's image resizer: a letter should not carry full-size pictures.
+              thumb: `${origin}/_next/image?url=${encodeURIComponent(`/api/album/${code}/${photoId}`)}&w=384&q=75`,
+            })),
+            ownTotal: own.length,
+          }),
+        );
         const { error: markError } = await service.from("registrations").update({ album_sent_at: new Date().toISOString() }).in("id", recipient.ids);
         // Without the mark the next run would write again: stop here rather than send twice.
         if (markError) return { ...result, sent: result.sent + sentHere + 1, events: result.events + 1, notReady: true };

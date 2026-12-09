@@ -12,6 +12,17 @@ export function cleanEntryCode(raw: string | null | undefined): string | null {
   return ENTRY_CODE.test(code) ? code : null;
 }
 
+/**
+ * The code inside whatever a scanner read: our QR codes carry the entry
+ * page's address, so the code is its last part. Text that is not one of
+ * our entry codes gives null.
+ */
+export function entryCodeFromScan(text: string | null | undefined): string | null {
+  const read = (text ?? "").trim();
+  const inAddress = /\/ulaz\/([0-9a-fA-F]{32})(?:[/?#]|$)/.exec(read);
+  return cleanEntryCode(inAddress ? inAddress[1] : read);
+}
+
 /** The page a code opens (without the locale). */
 export function entryPath(code: string): string {
   return `/ulaz/${code}`;

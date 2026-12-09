@@ -145,3 +145,35 @@ export async function sendAlbumNow(input: unknown): Promise<AlbumSendResult & { 
     return none;
   }
 }
+
+/**
+ * Name someone in a photograph, or take the name back. The person is one
+ * of the event's guests; their own photographs come first in their album
+ * email. The photograph and the guest must belong to the same event.
+ */
+export async function setPhotoPerson(input: unknown): Promise<BoothResult> {
+  const parsed = z.object({ photoId: z.string().uuid(), registrationId: z.string().uuid(), named: z.boolean() }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "invalid" };
+  const auth = await staffUser();
+  if (!auth) return { ok: false, error: "forbidden" };
+  const { photoId, registrationId, named } = parsed.data;
+
+  if (!named) {
+    const { error } = await auth.supabase.from("event_photo_people").delete().eq("photo_id", photoId).eq("registration_id", registrationId);
+    if (error) return { ok: false, error: "server" };
+    revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
+    return { ok: true };
+  }
+  const [{ data: photo }, { data: guest }] = await Promise.all([
+    auth.supabase.from("event_photos").select("event_id").eq("id", photoId).maybeSingle(),
+    auth.supabase.from("registrations").select("event_id").eq("id", registrationId).maybeSingle(),
+  ]);
+  if (!photo || !guest || photo.event_id !== guest.event_id) return { ok: false, error: "invalid" };
+  const { error } = await auth.supabase.from("event_photo_people").upsert({ photo_id: photoId, registration_id: registrationId }, { onConflict: "photo_id,registration_id", ignoreDuplicates: true });
+  if (error) {
+    console.error("[photo] naming failed:", error.code);
+    return { ok: false, error: "server" };
+  }
+  revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
+  return { ok: true };
+}
