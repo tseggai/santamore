@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { registerForEvent, type RegisterResult } from "@/app/[locale]/(site)/dogadjaji/actions";
+import { registerForEvent, type InvalidField, type RegisterResult } from "@/app/[locale]/(site)/dogadjaji/actions";
 import type { TierOption } from "@/components/events/RegistrationForm";
 import { EVENT_TIME_ZONE, MAX_CONTRIBUTION_CENTS, placesRunningLow } from "@/lib/events";
 import { centsToEuros, formatCents, parseEurosToCents } from "@/lib/money";
@@ -60,6 +60,8 @@ export function ReservationForm({
   const [accepted, setAccepted] = useState(false);
   // People never see this field; a script that fills every input does.
   const [website, setWebsite] = useState("");
+  // Why the last try failed, in words the person can act on.
+  const [failure, setFailure] = useState<InvalidField | "details" | "server" | "unreachable">("server");
   const [state, setState] = useState<"idle" | "busy" | "error" | "closed" | "full" | "tierFull" | "tooMany">("idle");
 
   const tier = tiers.find((candidate) => candidate.label === tierLabel);
@@ -115,7 +117,13 @@ export function ReservationForm({
       guests: others.filter((guestName) => guestName.trim().length >= 2).map((guestName) => ({ name: guestName.trim(), tierLabel })),
       wholeTable: asTable,
       website,
-    }).catch((): RegisterResult => ({ ok: false, error: "server" }));
+    }).catch(() => null);
+    // The call itself did not come back: no connection, or the page is older than the site (a new version went out while it was open).
+    if (!result) {
+      setFailure("unreachable");
+      setState("error");
+      return;
+    }
     if (result.ok) {
       if (onDone) {
         onDone(result);
@@ -127,6 +135,7 @@ export function ReservationForm({
     } else if (result.error === "signin" && onNeedsSignIn) {
       onNeedsSignIn();
     } else {
+      setFailure(result.error === "invalid" ? (result.field ?? "details") : "server");
       setState(result.error === "closed" || result.error === "full" || result.error === "tierFull" ? result.error : result.error === "busy" ? "tooMany" : "error");
     }
   };
@@ -296,7 +305,17 @@ export function ReservationForm({
         </label>
 
         {state === "tierFull" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("tierFullError")}</p> : null}
-        {state === "error" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("error")}</p> : null}
+        {state === "error" ? (
+          <p role="alert" className="text-[14px] font-semibold text-red-dark">
+            {t(`failure.${failure}`)}
+            {failure === "unreachable" ? (
+              <>
+                {" "}
+                <button type="button" onClick={() => window.location.reload()} className="underline underline-offset-2">{t("failureReload")}</button>
+              </>
+            ) : null}
+          </p>
+        ) : null}
         {state === "closed" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationClosed")}</p> : null}
         {state === "full" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationFull")}</p> : null}
         {state === "tooMany" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationBusy")}</p> : null}

@@ -2436,7 +2436,18 @@
     "progressEventDay": "{amount} on the event day",
     "share": "Share this event",
     "entryCodeTitle": "Your entry code",
-    "entryCodeHint": "{count, plural, one {Show this code at the entrance. It admits one person. It is in your email too.} other {Show this code at the entrance. It admits # people. It is in your email too.}}"
+    "entryCodeHint": "{count, plural, one {Show this code at the entrance. It admits one person. It is in your email too.} other {Show this code at the entrance. It admits # people. It is in your email too.}}",
+    "failure": {
+      "participantName": "Please enter the full name.",
+      "participantEmail": "Please enter a full email address, like name@example.com.",
+      "participantPhone": "The phone number is too long.",
+      "guests": "Each guest's name needs at least two letters.",
+      "contributionCents": "Enter the amount in euros, like 25 or 25,50.",
+      "details": "Some details were not accepted. Reload the page and try again.",
+      "server": "Something went wrong on our side. Please try again in a moment.",
+      "unreachable": "We could not reach the site, or this page is out of date."
+    },
+    "failureReload": "Reload the page"
   },
   "gallery": {
     "eyebrow": "Gallery",

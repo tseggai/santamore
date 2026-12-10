@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_CONTRIBUTION_CENTS, activeTiers, distanceNames, eventEnded, isContribution, parseDistances, parseTiers, placesByTier, placesRunningLow, tierSeatsLeft, tierWithoutRoom, tiersFor, wholeTableFree } from "@/lib/events";
+import { MAX_CONTRIBUTION_CENTS, activeTiers, distanceNames, eventEnded, isContribution, parseDistances, parseTiers, placesByTier, placesRunningLow, tierSeatsLeft, tiersAllExpired, tierWithoutRoom, tiersFor, wholeTableFree } from "@/lib/events";
 
 describe("price tiers", () => {
   it("keeps a valid until date and drops a malformed one", () => {
@@ -129,5 +129,22 @@ describe("placesRunningLow", () => {
 
   it("leaves a full event to say it is full", () => {
     expect(placesRunningLow(0, 40)).toBe(false);
+  });
+});
+
+describe("tiersAllExpired", () => {
+  const tier = (until: string | null) => ({ label: "Guest", amount_cents: 15000, until });
+
+  it("is false while a tier is on offer, its last day included", () => {
+    expect(tiersAllExpired([tier("2026-12-10")], new Date("2026-12-10T22:00:00Z"))).toBe(false);
+    expect(tiersAllExpired([tier("2026-12-09"), tier(null)], new Date("2026-12-11T10:00:00Z"))).toBe(false);
+  });
+
+  it("is true once every tier is past its last day", () => {
+    expect(tiersAllExpired([tier("2026-12-10"), tier("2026-12-10")], new Date("2026-12-11T00:30:00Z"))).toBe(true);
+  });
+
+  it("is false for an event with no tiers at all", () => {
+    expect(tiersAllExpired([], new Date("2026-12-11T00:30:00Z"))).toBe(false);
   });
 });
