@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { buildRegistrationEmail } from "@/lib/email/registration";
-import { MAX_CONTRIBUTION_CENTS, activeTiers, parseDistances, parseTiers, placesByTier, tierWithoutRoom, tiersFor, type TierTaken } from "@/lib/events";
+import { MAX_CONTRIBUTION_CENTS, activeTiers, parseDistances, parseTiers, placesByTier, tierWithoutRoom, tiersAllExpired, tiersFor, type TierTaken } from "@/lib/events";
 import { sendEmail } from "@/lib/email/send";
 import { generatePaymentReference } from "@/lib/references";
 import { entryCodeOf } from "@/lib/server/entry";
@@ -54,10 +54,26 @@ export interface RegistrationConfirmation {
 export interface RegisterResult {
   ok: boolean;
   error?: "invalid" | "closed" | "full" | "tierFull" | "bibsGone" | "signin" | "busy" | "server";
+  /** With "invalid": the detail that was not accepted, when it is one the person typed. */
+  field?: InvalidField;
   /** Set when the person registered without an account. */
   confirmation?: RegistrationConfirmation;
   /** Without an account: this email already holds a place at the event. */
   already?: boolean;
+}
+
+/** The details a person types that the server may refuse; anything else that is invalid is the page's doing, not theirs. */
+const INVALID_FIELDS = ["participantName", "participantEmail", "participantPhone", "guests", "contributionCents"] as const;
+export type InvalidField = (typeof INVALID_FIELDS)[number];
+
+/**
+ * A refusal, with its reason on the server's log (never the person's
+ * details): "something went wrong" on a visitor's screen must be something
+ * we can look up.
+ */
+function refuse(error: NonNullable<RegisterResult["error"]>, why: string, field?: InvalidField): RegisterResult {
+  console.warn(`[events] registration refused (${error}): ${why}`);
+  return { ok: false, error, ...(field ? { field } : {}) };
 }
 
 /** Registrations without an account one event takes in an hour; far above a real rush, far below a script. */
@@ -85,7 +101,10 @@ const OPEN_REGISTRATIONS_PER_HOUR = 60;
  */
 export async function registerForEvent(input: unknown): Promise<RegisterResult> {
   const parsed = registerSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "invalid" };
+  if (!parsed.success) {
+    const path = String(parsed.error.issues[0]?.path[0] ?? "");
+    return refuse("invalid", `field ${path || "?"}`, (INVALID_FIELDS as readonly string[]).includes(path) ? (path as InvalidField) : undefined);
+  }
   const data = parsed.data;
 
   const authClient = await createClient();
@@ -104,17 +123,17 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
       )
       .eq("slug", data.eventSlug)
       .maybeSingle();
-    if (!event?.is_published) return { ok: false, error: "server" };
+    if (!event?.is_published) return refuse("server", "event not found or not published");
     // Only a gathering is open to people without an account.
     if (!user && event.kind !== "social") return { ok: false, error: "signin" };
     // Our own races and challenges carry the waiver; a race someone else
     // organises is theirs to waive, and a gathering has none.
     const needsWaiver = event.kind !== "social" && event.hosting !== "external";
-    if (needsWaiver && !data.waiverAccepted) return { ok: false, error: "invalid" };
+    if (needsWaiver && !data.waiverAccepted) return refuse("invalid", "waiver not accepted");
     // A whole table brings its own number of guests; otherwise the event says how many may come along.
     const wholeTable = event.kind === "social" && data.wholeTable;
-    if (data.wholeTable && !wholeTable) return { ok: false, error: "invalid" };
-    if (event.kind === "social" && !wholeTable && data.guests.length > (event.max_guests ?? 0)) return { ok: false, error: "invalid" };
+    if (data.wholeTable && !wholeTable) return refuse("invalid", "whole table asked for an event that is not a gathering");
+    if (event.kind === "social" && !wholeTable && data.guests.length > (event.max_guests ?? 0)) return refuse("invalid", `more guests (${data.guests.length}) than the event allows (${event.max_guests ?? 0})`);
     const namedGuests = event.kind === "social" ? data.guests : [];
     // A race registered with its organiser: here people only say they run
     // for Santamore, so nothing is owed and no bib of ours is claimed.
@@ -135,30 +154,32 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
     const distanceRows = parseDistances(event.distances);
     const distances = distanceRows.map((d) => d.name);
     if (data.distance !== null && !distances.includes(data.distance)) {
-      return { ok: false, error: "invalid" };
+      return refuse("invalid", "distance not on offer");
     }
     if (distances.length > 0 && data.distance === null && event.kind !== "social") {
-      return { ok: false, error: "invalid" };
+      return refuse("invalid", "no distance chosen");
     }
     // An event without tiers suggests nothing and takes nothing here; one
     // with tiers needs a tier that is still on offer today (early-bird
     // dates are enforced here) and meant for the chosen distance. The tier
     // is the suggestion the participant saw; what they pledge is theirs.
+    // A gathering whose tiers have all passed their last day is closed, not free.
+    if (event.kind === "social" && tiersAllExpired(parseTiers(event.price_tiers))) return refuse("closed", "every tier is past its last day");
     const tiers = withOrganizer ? [] : tiersFor(activeTiers(parseTiers(event.price_tiers)), data.distance);
     const tier =
       tiers.length === 0
         ? null
         : tiers.find((candidate) => candidate.label === data.tierLabel);
-    if (tiers.length > 0 && !tier) return { ok: false, error: "invalid" };
+    if (tiers.length > 0 && !tier) return refuse("invalid", "tier not on offer today (changed, or past its last day)");
     // A table is one tier: the payer's. Its other seats are rows too, with a name when we have one.
     const tableSeats = wholeTable ? (tier?.table_seats ?? null) : null;
-    if (wholeTable && (tableSeats === null || namedGuests.length > tableSeats - 1)) return { ok: false, error: "invalid" };
+    if (wholeTable && (tableSeats === null || namedGuests.length > tableSeats - 1)) return refuse("invalid", "whole table asked of a tier without tables, or with more names than seats");
     const guests: { name: string | null; tierLabel: string }[] =
       tableSeats === null
         ? namedGuests
         : Array.from({ length: tableSeats - 1 }, (_, index) => ({ name: namedGuests[index]?.name ?? null, tierLabel: tier?.label ?? "" }));
     const guestTiers = guests.map((guest) => (tiers.length === 0 ? null : tiers.find((candidate) => candidate.label === guest.tierLabel)));
-    if (tiers.length > 0 && guestTiers.some((candidate) => !candidate)) return { ok: false, error: "invalid" };
+    if (tiers.length > 0 && guestTiers.some((candidate) => !candidate)) return refuse("invalid", "a guest's tier is not on offer");
     const dueCents = tiers.length === 0 ? 0 : data.contributionCents;
 
     const email = data.participantEmail.toLowerCase();
@@ -213,7 +234,7 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
         .in("tier_label", limited.map((candidate) => candidate.label))
         .neq("status", "cancelled")
         .limit(10000);
-      if (takenError) return { ok: false, error: "server" };
+      if (takenError) return refuse("server", `seats count failed: ${takenError.code}`);
       const taken: TierTaken = placesByTier((takenRows ?? []).map((row) => row.tier_label as string | null));
       if (tierWithoutRoom(limited, wanted, taken)) return { ok: false, error: "tierFull" };
     }
@@ -266,7 +287,7 @@ export async function registerForEvent(input: unknown): Promise<RegisterResult> 
         return { ok: false, error: "server" };
       }
     }
-    if (!primaryId) return { ok: false, error: "server" };
+    if (!primaryId) return refuse("server", "no free payment reference after five tries");
 
     if (guests.length > 0) {
       const { error: guestError } = await service.from("registrations").insert(

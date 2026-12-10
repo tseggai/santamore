@@ -4,7 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
-import { registerForEvent, type RegisterResult } from "@/app/[locale]/(site)/dogadjaji/actions";
+import { registerForEvent, type InvalidField, type RegisterResult } from "@/app/[locale]/(site)/dogadjaji/actions";
 import { MAX_CONTRIBUTION_CENTS } from "@/lib/events";
 import { centsToEuros, formatCents, parseEurosToCents, type Cents } from "@/lib/money";
 import { Link } from "@/i18n/navigation";
@@ -90,6 +90,8 @@ export function RegistrationForm({
   const [state, setState] = useState<"idle" | "busy" | "error" | "closed" | "full" | "tierFull" | "bibsGone" | "tooMany">("idle");
   // People never see this field; a script that fills every input does.
   const [website, setWebsite] = useState("");
+  // Why the last try failed, in words the person can act on.
+  const [failure, setFailure] = useState<InvalidField | "details" | "server" | "unreachable">("server");
   const suggestedCents = tiers.find((tier) => tier.label === tierLabel)?.amountCents ?? 0;
   // null = "follow the suggestion"; a string once the participant has typed their own amount.
   const [amountText, setAmountText] = useState<string | null>(null);
@@ -119,7 +121,13 @@ export function RegistrationForm({
       guests: [],
       wholeTable: false,
       website,
-    }).catch((): RegisterResult => ({ ok: false, error: "server" }));
+    }).catch(() => null);
+    // The call itself did not come back: no connection, or the page is older than the site (a new version went out while it was open).
+    if (!result) {
+      setFailure("unreachable");
+      setState("error");
+      return;
+    }
     if (result.ok) {
       if (onDone) {
         onDone(result);
@@ -131,6 +139,7 @@ export function RegistrationForm({
     } else if (result.error === "signin" && onNeedsSignIn) {
       onNeedsSignIn();
     } else {
+      setFailure(result.error === "invalid" ? (result.field ?? "details") : "server");
       setState(result.error === "closed" || result.error === "full" || result.error === "tierFull" || result.error === "bibsGone" ? result.error : result.error === "busy" ? "tooMany" : "error");
     }
   };
@@ -255,7 +264,17 @@ export function RegistrationForm({
       </label>
 
       {state === "tierFull" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("tierFullError")}</p> : null}
-      {state === "error" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("error")}</p> : null}
+      {state === "error" ? (
+          <p role="alert" className="text-[14px] font-semibold text-red-dark">
+            {t(`failure.${failure}`)}
+            {failure === "unreachable" ? (
+              <>
+                {" "}
+                <button type="button" onClick={() => window.location.reload()} className="underline underline-offset-2">{t("failureReload")}</button>
+              </>
+            ) : null}
+          </p>
+        ) : null}
       {state === "closed" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationClosed")}</p> : null}
       {state === "full" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationFull")}</p> : null}
       {state === "tooMany" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("registrationBusy")}</p> : null}

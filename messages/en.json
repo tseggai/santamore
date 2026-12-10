@@ -598,7 +598,12 @@
       "title": "Your entry code",
       "body": "{count, plural, one {Show this code at the entrance. It admits one person.} other {Show this code at the entrance. It admits # people.}}",
       "link": "Open your entry code",
-      "keep": "Keep this email: we scan the code at the door."
+      "keep": "Keep this email: we scan the code at the door.",
+      "shareLead": "Coming with guests? Send them this code:",
+      "shareEmail": "Email",
+      "shareMore": "More ways",
+      "shareSubject": "Entry code — {event}",
+      "shareMessage": "This is our entry code for {event}. Show it at the entrance:"
     },
     "album": {
       "subject": "Your photos from {event}",
@@ -2431,7 +2436,18 @@
     "progressEventDay": "{amount} on the event day",
     "share": "Share this event",
     "entryCodeTitle": "Your entry code",
-    "entryCodeHint": "{count, plural, one {Show this code at the entrance. It admits one person. It is in your email too.} other {Show this code at the entrance. It admits # people. It is in your email too.}}"
+    "entryCodeHint": "{count, plural, one {Show this code at the entrance. It admits one person. It is in your email too.} other {Show this code at the entrance. It admits # people. It is in your email too.}}",
+    "failure": {
+      "participantName": "Please enter the full name.",
+      "participantEmail": "Please enter a full email address, like name@example.com.",
+      "participantPhone": "The phone number is too long.",
+      "guests": "Each guest's name needs at least two letters.",
+      "contributionCents": "Enter the amount in euros, like 25 or 25,50.",
+      "details": "Some details were not accepted. Reload the page and try again.",
+      "server": "Something went wrong on our side. Please try again in a moment.",
+      "unreachable": "We could not reach the site, or this page is out of date."
+    },
+    "failureReload": "Reload the page"
   },
   "gallery": {
     "eyebrow": "Gallery",
@@ -2900,6 +2916,10 @@
     "checkInAll": "{count, plural, one {Check in} other {Check in all #}}",
     "undo": "Undo",
     "failed": "Could not save the check-in. Try again.",
-    "contribution": "Contribution: {pledged} pledged, {received} received"
+    "contribution": "Contribution: {pledged} pledged, {received} received",
+    "share": "Send to your guests",
+    "shareText": "This is our entry code for {event}. Show it at the entrance.",
+    "copied": "Link copied",
+    "shareHint": "Your guests can show the same code if they arrive on their own."
   }
 }

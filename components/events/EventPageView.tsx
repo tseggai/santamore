@@ -12,7 +12,7 @@ import type { GalleryImage } from "@/components/gallery/GalleryGrid";
 import { PublicGallery } from "@/components/gallery/PublicGallery";
 import { ShareButton } from "@/components/ShareButton";
 import { galleryImageUrl } from "@/lib/storage";
-import { EVENT_TIME_ZONE, activeTiers, placesRunningLow, tierSeatsLeft, tiersFor, type EventDistance, type EventTier, type TierTaken } from "@/lib/events";
+import { EVENT_TIME_ZONE, activeTiers, placesRunningLow, tierSeatsLeft, tiersAllExpired, tiersFor, type EventDistance, type EventTier, type TierTaken } from "@/lib/events";
 import { formatCents } from "@/lib/money";
 import { Link } from "@/i18n/navigation";
 import { htmlLang, type Locale } from "@/i18n/routing";
@@ -120,7 +120,9 @@ export function EventPageView({
   const closesAt = event.registration_closes_at ? new Date(event.registration_closes_at).getTime() : null;
   const endsAt = new Date(event.ends_at ?? event.starts_at ?? now).getTime();
   const finished = endsAt < now;
-  const registrationState = finished ? "after" : opensAt && now < opensAt ? "before" : closesAt && now > closesAt ? "after" : "open";
+  // A gathering whose tiers have all passed their last day takes no more reservations.
+  const reservationsOver = event.kind === "social" && tiersAllExpired(event.tiers, new Date(now));
+  const registrationState = finished ? "after" : opensAt && now < opensAt ? "before" : (closesAt && now > closesAt) || reservationsOver ? "after" : "open";
   const cover = galleryImageUrl(event.cover_path ?? null);
   const kindLabel = event.kind === "challenge" ? t("kindChallenge") : event.kind === "social" ? t("kindSocial") : t("kindRace");
   const starts = event.starts_at ? new Date(event.starts_at) : null;
@@ -207,7 +209,7 @@ export function EventPageView({
   const tiersShown = activeTiers(event.tiers);
   const tiersToday = withOrganizer ? [] : tiersShown;
   // A gathering with tickets is a place to reserve, not a head count: the button and the lines beside it say so.
-  const ticketed = event.kind === "social" && tiersToday.length > 0;
+  const ticketed = event.kind === "social" && (tiersToday.length > 0 || reservationsOver);
   const goingCta = ticketed ? t("reserveCta") : t("goingCta");
   const gathering = event.kind === "social";
   // A gathering with a number of places: nothing is said about them until few are left.

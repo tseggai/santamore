@@ -598,7 +598,12 @@
       "title": "Vaš ulazni kod",
       "body": "{count, plural, one {Pokažite ovaj kod na ulazu. Važi za jednu osobu.} few {Pokažite ovaj kod na ulazu. Važi za # osobe.} other {Pokažite ovaj kod na ulazu. Važi za # osoba.}}",
       "link": "Otvorite svoj ulazni kod",
-      "keep": "Sačuvajte ovu poruku: kod skeniramo na ulazu."
+      "keep": "Sačuvajte ovu poruku: kod skeniramo na ulazu.",
+      "shareLead": "Dolazite sa gostima? Pošaljite im ovaj kod:",
+      "shareEmail": "E-pošta",
+      "shareMore": "Drugi načini",
+      "shareSubject": "Ulazni kod — {event}",
+      "shareMessage": "Ovo je naš ulazni kod za {event}. Pokažite ga na ulazu:"
     },
     "album": {
       "subject": "Vaše fotografije sa događaja {event}",
@@ -2431,7 +2436,18 @@
     "progressEventDay": "{amount} na dan događaja",
     "share": "Podijeli ovaj događaj",
     "entryCodeTitle": "Vaš ulazni kod",
-    "entryCodeHint": "{count, plural, one {Pokažite ovaj kod na ulazu. Važi za jednu osobu. Imate ga i u e-poruci.} few {Pokažite ovaj kod na ulazu. Važi za # osobe. Imate ga i u e-poruci.} other {Pokažite ovaj kod na ulazu. Važi za # osoba. Imate ga i u e-poruci.}}"
+    "entryCodeHint": "{count, plural, one {Pokažite ovaj kod na ulazu. Važi za jednu osobu. Imate ga i u e-poruci.} few {Pokažite ovaj kod na ulazu. Važi za # osobe. Imate ga i u e-poruci.} other {Pokažite ovaj kod na ulazu. Važi za # osoba. Imate ga i u e-poruci.}}",
+    "failure": {
+      "participantName": "Unesite puno ime i prezime.",
+      "participantEmail": "Unesite punu e-adresu, na primjer ime@primjer.com.",
+      "participantPhone": "Broj telefona je predugačak.",
+      "guests": "Ime svakog gosta mora imati najmanje dva slova.",
+      "contributionCents": "Unesite iznos u eurima, na primjer 25 ili 25,50.",
+      "details": "Neki podaci nijesu prihvaćeni. Osvježite stranicu i pokušajte ponovo.",
+      "server": "Nešto nije u redu kod nas. Pokušajte ponovo za koji trenutak.",
+      "unreachable": "Nijesmo mogli da dođemo do sajta, ili je ova stranica zastarjela."
+    },
+    "failureReload": "Osvježite stranicu"
   },
   "gallery": {
     "eyebrow": "Galerija",
@@ -2900,6 +2916,10 @@
     "checkInAll": "{count, plural, one {Potvrdi ulazak} other {Potvrdi ulazak svih #}}",
     "undo": "Poništi",
     "failed": "Ulazak nije sačuvan. Pokušajte ponovo.",
-    "contribution": "Prilog: obećano {pledged}, primljeno {received}"
+    "contribution": "Prilog: obećano {pledged}, primljeno {received}",
+    "share": "Pošaljite gostima",
+    "shareText": "Ovo je naš ulazni kod za {event}. Pokažite ga na ulazu.",
+    "copied": "Link je kopiran",
+    "shareHint": "Vaši gosti mogu pokazati isti kod ako dođu sami."
   }
 }

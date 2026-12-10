@@ -54,6 +54,15 @@ export function activeTiers(tiers: EventTier[], now = new Date()): EventTier[] {
   return tiers.filter((tier) => !tier.until || tier.until >= today);
 }
 
+/**
+ * Whether an event's tiers have all run out: it has tiers, and every one
+ * is past its last day. A gathering in that state takes no more
+ * reservations; without this it would fall back to a free "I'm coming".
+ */
+export function tiersAllExpired(tiers: EventTier[], now = new Date()): boolean {
+  return tiers.length > 0 && activeTiers(tiers, now).length === 0;
+}
+
 /** Places taken per tier label: every registration that is not cancelled, guests included. */
 export type TierTaken = Record<string, number>;
 
