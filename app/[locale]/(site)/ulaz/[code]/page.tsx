@@ -52,6 +52,7 @@ export default async function EntryPage({ params }: { params: Promise<{ locale: 
       cancelled={entry.status === "cancelled"}
       people={entry.people}
       url={`${siteOrigin()}${entryPath(entry.code)}`}
+      sharePath={entryPath(entry.code)}
       door={staff ? { amountDueCents: entry.amountDueCents, amountPaidCents: entry.amountPaidCents } : null}
     />
   );

@@ -3,7 +3,7 @@ import "server-only";
 import { getTranslations } from "next-intl/server";
 
 import { bankLines } from "@/lib/email/donation";
-import { entryBlock, entryLinks } from "@/lib/email/entry";
+import { entryBlock, entryLinks, entryShare } from "@/lib/email/entry";
 import { formatCents, type Cents } from "@/lib/money";
 import { isPledgeMode } from "@/lib/org";
 import type { Locale } from "@/i18n/routing";
@@ -60,7 +60,11 @@ export async function buildRegistrationEmail(
   ];
   const intro = pledged ? t(awaitingAccount ? "introPledge" : "intro", { event: input.eventName }) : t("introFree", { event: input.eventName });
   const entry = input.entry
-    ? entryBlock({ title: t("entryTitle"), body: t("entryBody", { count: input.entry.people }), link: t("entryLink") }, entryLinks(input.entry.code, input.locale))
+    ? entryBlock(
+        { title: t("entryTitle"), body: t("entryBody", { count: input.entry.people }), link: t("entryLink") },
+        entryLinks(input.entry.code, input.locale),
+        input.entry.people > 1 ? await entryShare(input.locale, input.eventName, input.entry.code) : null,
+      )
     : null;
 
   const text = [

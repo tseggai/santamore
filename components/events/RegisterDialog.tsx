@@ -8,6 +8,7 @@ import { fetchRegistrationState, type RegisterResult, type RegistrationConfirmat
 import { SignInForm } from "@/components/admin/SignInForm";
 import { SepaPanel } from "@/components/donate/SepaPanel";
 import { QrImage } from "@/components/QrImage";
+import { ShareButton } from "@/components/ShareButton";
 import { RegistrationForm, type TierOption } from "@/components/events/RegistrationForm";
 import { ReservationForm } from "@/components/events/ReservationForm";
 import { entryPath } from "@/lib/entry";
@@ -39,6 +40,7 @@ type Phase = "closed" | "loading" | "signin" | "form" | "list" | "done" | "alrea
  */
 export function RegisterDialog({ event, label, className }: { event: RegisterEvent; label: string; className: string }) {
   const t = useTranslations("events");
+  const tEntry = useTranslations("entry");
   const locale = useLocale() as Locale;
   const router = useRouter();
   const params = useSearchParams();
@@ -231,6 +233,11 @@ export function RegisterDialog({ event, label, className }: { event: RegisterEve
                       <QrImage value={`${window.location.origin}${entryPath(confirmation.entryCode)}`} alt={t("entryCodeTitle")} size={200} />
                     </div>
                     <p className="mt-3 text-[14.5px] leading-relaxed text-black/70">{t("entryCodeHint", { count: 1 + confirmation.guests.length })}</p>
+                    {confirmation.guests.length > 0 ? (
+                      <div className="mx-auto mt-3 max-w-xs">
+                        <ShareButton title={event.name} path={entryPath(confirmation.entryCode)} text={tEntry("shareText", { event: event.name })} label={tEntry("share")} copiedLabel={tEntry("copied")} variant="primary" />
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
                 <p className="mt-4 text-[14px] leading-relaxed text-black/65">{t("confirmationSent", { email: confirmation.email })}</p>

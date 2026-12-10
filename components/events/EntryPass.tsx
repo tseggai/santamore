@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { setCheckedIn } from "@/app/[locale]/admin/(protected)/prijave/actions";
 import { QrImage } from "@/components/QrImage";
+import { ShareButton } from "@/components/ShareButton";
 import { arrivedCount, entryState, usedAt, type EntryPerson } from "@/lib/entry";
 import { EVENT_TIME_ZONE } from "@/lib/events";
 import { formatCents } from "@/lib/money";
@@ -20,6 +21,8 @@ export interface EntryPassProps {
   people: EntryPerson[];
   /** What the QR code says: this page's own address. */
   url: string;
+  /** The same address as a path on this site, for the Share button. */
+  sharePath: string;
   /** Set for staff: the door's side of the page. */
   door?: { amountDueCents: number; amountPaidCents: number } | null;
 }
@@ -31,7 +34,7 @@ export interface EntryPassProps {
  * who is already in, and one button to check them in. A code that has let
  * everyone in says so, with the time.
  */
-export function EntryPass({ eventName, when, venue, cancelled, people, url, door = null }: EntryPassProps) {
+export function EntryPass({ eventName, when, venue, cancelled, people, url, sharePath, door = null }: EntryPassProps) {
   const t = useTranslations("entry");
   const locale = useLocale() as Locale;
   const router = useRouter();
@@ -132,6 +135,13 @@ export function EntryPass({ eventName, when, venue, cancelled, people, url, door
           ) : (
             <p className="mt-4 text-[16px] leading-relaxed text-black/75">{t("show", { count: people.length })}</p>
           )}
+          {/* a code that admits more than one person can be passed on: the guests may arrive on their own */}
+          {people.length > 1 && state !== "all" ? (
+            <div className="mx-auto mt-4 max-w-xs">
+              <ShareButton title={eventName} path={sharePath} text={t("shareText", { event: eventName })} label={t("share")} copiedLabel={t("copied")} variant="primary" />
+              <p className="mt-2 text-[14px] leading-relaxed text-black/60">{t("shareHint")}</p>
+            </div>
+          ) : null}
         </>
       )}
       <div className="text-left">{list}</div>

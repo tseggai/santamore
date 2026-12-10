@@ -598,7 +598,12 @@
       "title": "Your entry code",
       "body": "{count, plural, one {Show this code at the entrance. It admits one person.} other {Show this code at the entrance. It admits # people.}}",
       "link": "Open your entry code",
-      "keep": "Keep this email: we scan the code at the door."
+      "keep": "Keep this email: we scan the code at the door.",
+      "shareLead": "Coming with guests? Send them this code:",
+      "shareEmail": "Email",
+      "shareMore": "More ways",
+      "shareSubject": "Entry code — {event}",
+      "shareMessage": "This is our entry code for {event}. Show it at the entrance:"
     },
     "album": {
       "subject": "Your photos from {event}",
@@ -2900,6 +2905,10 @@
     "checkInAll": "{count, plural, one {Check in} other {Check in all #}}",
     "undo": "Undo",
     "failed": "Could not save the check-in. Try again.",
-    "contribution": "Contribution: {pledged} pledged, {received} received"
+    "contribution": "Contribution: {pledged} pledged, {received} received",
+    "share": "Send to your guests",
+    "shareText": "This is our entry code for {event}. Show it at the entrance.",
+    "copied": "Link copied",
+    "shareHint": "Your guests can show the same code if they arrive on their own."
   }
 }
