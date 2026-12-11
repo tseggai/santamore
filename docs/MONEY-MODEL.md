@@ -56,10 +56,10 @@ Each row carries a `source`, so the public ledger can say where a row comes from
 
 | Surface | Reads | Notes |
 |---|---|---|
-| Home hero and "every euro" figures | `v_public_ledger_summary` | |
+| Home hero and "every euro" figures | `v_public_ledger_summary` (in pledge mode `v_public_pledges_total` for "so far") | |
 | Admin overview | `v_public_ledger_summary`, `v_public_ops_total` | |
 | Money summary (console) | `v_public_year_stats` per year, `v_pledges_summary` for what is promised, `v_public_ledger_summary` and `v_public_ops_total` for all years | this year first, then each earlier year, then the totals; sponsorship cash is shown per year with the part that went to beneficiaries |
-| Money page, all years | `v_public_ledger_summary`, `v_public_ledger_in/out` | |
+| Money page, all years | `v_public_ledger_summary`, `v_public_ledger_in/out` (in pledge mode `v_public_pledges_total` for raised) | |
 | Money page, one year | `v_public_year_stats` for the figures (in pledge mode `v_public_year_pledges` for raised and donors), `v_public_ledger_in/out` windowed by `entry_date` for the lists | the donor wall and the hand-over list are grouped from the rows; the report contributes only events before the site and volunteers by name |
 | Cause page, causes list, hero slides, donate sheet | `v_public_campaigns` | raised, donor count, handed over |
 | Cause ledger dialog | `v_public_campaigns` for the figure, `v_public_ledger_in` for the list | filtered by `cause_slug` |
@@ -77,7 +77,7 @@ A pledge is a pending SEPA donation: a promise, not money (while the bank accoun
 
 An entry contribution promised and not yet received is a pledge too (migration 0100, owner request 2026-12-11): a pending registration with an amount due, on an event whose contributions go to the cause (`fee_fund = 'impact'`), is a row of `v_pledges_open` with `kind = 'entry'`, beside the donation pledges (`kind = 'donation'`). Like a received entry in the ledger it carries no donor and no page, so it adds to its cause's amount in `v_public_campaign_pledges` and never to a donor count, a fundraiser's page or a board. When staff confirm the transfer the registration leaves the pledges and enters `v_money_in_all`. The console's Money summary reads the open promises from `v_pledges_summary` (staff only): donation pledges, entry contributions and their sum.
 
-The public Money page for a year counts the same promises (migration 0102, owner decision 2026-12-11): `v_public_year_pledges` gives the year's pledged amount, that plus what the year received, and the distinct donors behind both; `v_public_year_pledge_wall` lists the year's donation pledges for the donor wall, with the name only when the donor chose to show it. In pledge mode the year's "Raised" is the view's total with a line saying how much of it is pledged, and the fundraisers and teams of the year show their pledge-mode figures as the boards do. The ledger lists on that page stay money received.
+The public Money page for a year counts the same promises (migration 0102, owner decision 2026-12-11): `v_public_year_pledges` gives the year's pledged amount, that plus what the year received, and the distinct donors behind both; `v_public_year_pledge_wall` lists the year's donation pledges for the donor wall, with the name only when the donor chose to show it. In pledge mode the year's "Raised" is the view's total with a line saying how much of it is pledged, and the fundraisers and teams of the year show their pledge-mode figures as the boards do. The ledger lists on that page stay money received. Over all years the same holds (migration 0103): `v_public_pledges_total` is one row with everything pledged, that plus everything the public ledger received, and the donors behind both; in pledge mode the home page's "so far" figure and the Money page's all-years "Raised" are its total, labelled as including pledges. `v_public_ledger_summary` is unchanged.
 
 What a page shows is decided in one place, `lib/pledges.ts` (owner decisions of 2026-11-25):
 

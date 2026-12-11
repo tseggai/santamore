@@ -151,7 +151,7 @@ function fetchLedger(year: number | null) {
   const to = year ? `${year + 1}-01-01` : null;
   const windowed = <T extends { gte: (c: string, v: string) => T; lt: (c: string, v: string) => T }>(q: T) =>
     from && to ? q.gte("entry_date", from).lt("entry_date", to) : q;
-  const [summary, ops, inRows, outRows, adjustments, yearStats, yearReports, events, supporters, deals, campaignsOfYear, volunteerRows, yearPledges, pledgeWall] = await Promise.all([
+  const [summary, ops, inRows, outRows, adjustments, yearStats, yearReports, events, supporters, deals, campaignsOfYear, volunteerRows, yearPledges, pledgeWall, pledgeTotal] = await Promise.all([
     supabase.from("v_public_ledger_summary").select("*").single(),
     supabase.from("v_public_ops_total").select("*").single(),
     windowed(supabase.from("v_public_ledger_in").select("*")).order("entry_date", { ascending: false }).limit(year ? 1000 : 150),
@@ -182,6 +182,10 @@ function fetchLedger(year: number | null) {
     year
       ? windowed(supabase.from("v_public_year_pledge_wall").select("entry_date, amount_cents, display_name, fundraiser_title, campaign_title")).order("entry_date", { ascending: false }).limit(1000)
       : Promise.resolve({ data: [] as PledgeWallRow[] }),
+    // Everything pledged over all years, for the view without a year (migration 0103).
+    year
+      ? Promise.resolve({ data: null as PledgeRow | null })
+      : supabase.from("v_public_pledges_total").select(PLEDGE_COLUMNS).maybeSingle(),
   ]);
   // The year's causes, and the pages and teams raising for them.
   const causes = (campaignsOfYear.data ?? []) as CampaignRow[];
@@ -222,6 +226,7 @@ function fetchLedger(year: number | null) {
     pages: countPledges((pages.data ?? []) as PageRow[], pagePledges.data as PledgeRowBySlug[] | null),
     teams: countPledges((teams.data ?? []) as TeamRow[], teamPledges.data as PledgeRowBySlug[] | null),
     yearPledges: (yearPledges.data as PledgeRow | null) ?? null,
+    pledgeTotal: (pledgeTotal.data as PledgeRow | null) ?? null,
     pledgeWall: (pledgeWall.data ?? []) as PledgeWallRow[],
     volunteers: ((volunteerRows.data ?? []) as { full_name: string }[]).map((row) => row.full_name),
   };
@@ -255,7 +260,7 @@ export default async function LedgerPage({
   const thisYear = new Date().getFullYear();
   const year = godina === "sve" ? null : /^\d{4}$/.test(godina ?? "") ? Number(godina) : thisYear;
 
-  const { summary, opsCents, inRows, outRows, adjustments, yearStats, yearReports, events, supporters: yearSupporters, pages, teams, volunteers: teamVolunteers, yearPledges, pledgeWall } = await fetchLedger(year);
+  const { summary, opsCents, inRows, outRows, adjustments, yearStats, yearReports, events, supporters: yearSupporters, pages, teams, volunteers: teamVolunteers, yearPledges, pledgeWall, pledgeTotal } = await fetchLedger(year);
   // Organisations are sponsors, shown with their logos; individuals are donors, listed by name.
   const supporters = yearSupporters.filter((su) => su.kind === "sponsor");
   const individualDonors = yearSupporters.filter((su) => su.kind === "donor");
@@ -284,6 +289,8 @@ export default async function LedgerPage({
   // the year's raised figure and donor count are the view's received-plus-
   // pledged, and the people who pledged stand on the wall with those who gave.
   const shown = shownFigures({ raisedCents: derived?.received_cents ?? 0, donorCount: derived?.donor_count ?? 0 }, yearPledges);
+  // The same over all years, for the view without a year.
+  const shownAll = shownFigures({ raisedCents: summary?.received_cents ?? 0, donorCount: 0 }, pledgeTotal);
   const donors = groupDonors([
     ...inRows.flatMap((row) =>
       row.display_name ? [{ name: row.display_name, amount_cents: row.amount_cents, target: row.campaign_title ?? row.fundraiser_title ?? null, date: row.entry_date }] : [],
@@ -566,6 +573,8 @@ export default async function LedgerPage({
           {recordedOutsideLedger ? ` ${tYears("legacyNote")}` : ""}
           {shown.pledgesIncluded ? ` ${tYears("pledgeNote")}` : ""}
         </p>
+      ) : shownAll.pledgesIncluded ? (
+        <p className="mt-1.5 text-[14.5px] leading-relaxed text-black/60">{tYears("pledgeNote")}</p>
       ) : null}
 
       {/* dark reconciliation summary, per the prototype */}
@@ -579,7 +588,14 @@ export default async function LedgerPage({
           </>
         ) : (
           <>
-            {heroRow(t("received"), summary?.received_cents ?? 0)}
+            {shownAll.pledgesIncluded ? (
+              <>
+                {heroRow(tYears("received"), shownAll.raisedCents)}
+                {heroRow(tYears("pledged"), shownAll.pledgedCents)}
+              </>
+            ) : (
+              heroRow(t("received"), summary?.received_cents ?? 0)
+            )}
             {heroRow(t("disbursed"), summary?.disbursed_cents ?? 0)}
             {heroRow(t("approvedPending"), summary?.approved_pending_cents ?? 0)}
             {heroRow(t("unallocated"), summary?.unallocated_cents ?? 0, true)}
