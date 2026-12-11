@@ -57,7 +57,8 @@ Each row carries a `source`, so the public ledger can say where a row comes from
 | Surface | Reads | Notes |
 |---|---|---|
 | Home hero and "every euro" figures | `v_public_ledger_summary` | |
-| Admin overview, Money summary | `v_public_ledger_summary`, `v_public_ops_total` | |
+| Admin overview | `v_public_ledger_summary`, `v_public_ops_total` | |
+| Money summary (console) | `v_public_year_stats` per year, `v_pledges_summary` for what is promised, `v_public_ledger_summary` and `v_public_ops_total` for all years | this year first, then each earlier year, then the totals; sponsorship cash is shown per year with the part that went to beneficiaries |
 | Money page, all years | `v_public_ledger_summary`, `v_public_ledger_in/out` | |
 | Money page, one year | `v_public_year_stats` for the figures, `v_public_ledger_in/out` windowed by `entry_date` for the lists | the donor wall and the hand-over list are grouped from the rows; the report contributes only events before the site and volunteers by name |
 | Cause page, causes list, hero slides, donate sheet | `v_public_campaigns` | raised, donor count, handed over |
@@ -73,6 +74,8 @@ Each row carries a `source`, so the public ledger can say where a row comes from
 ## Pledges
 
 A pledge is a pending SEPA donation: a promise, not money (while the bank account is not open, every gift is one). It never enters `v_money_in_all`, so the ledger, the leaderboards and every stored "raised" figure are money received only. Pledges have one source of their own, `v_pledges_open` (internal), summed per published page in `v_public_fundraiser_pledges` and per public cause in `v_public_campaign_pledges`: amounts and counts, never a name (migration 0090).
+
+An entry contribution promised and not yet received is a pledge too (migration 0100, owner request 2026-12-11): a pending registration with an amount due, on an event whose contributions go to the cause (`fee_fund = 'impact'`), is a row of `v_pledges_open` with `kind = 'entry'`, beside the donation pledges (`kind = 'donation'`). Like a received entry in the ledger it carries no donor and no page, so it adds to its cause's amount in `v_public_campaign_pledges` and never to a donor count, a fundraiser's page or a board. When staff confirm the transfer the registration leaves the pledges and enters `v_money_in_all`. The console's Money summary reads the open promises from `v_pledges_summary` (staff only): donation pledges, entry contributions and their sum.
 
 What a page shows is decided in one place, `lib/pledges.ts` (owner decisions of 2026-11-25):
 
