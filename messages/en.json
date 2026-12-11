@@ -99,7 +99,8 @@
     "causesHeading": "What we are raising for right now",
     "proposalsHeading": "Your community, your cause.",
     "testModeBanner": "Test mode — the figures on this site are practice data, not real gifts.",
-    "partnersTiers": "Sponsorship tiers"
+    "partnersTiers": "Sponsorship tiers",
+    "proofRaised": "raised so far, pledges included"
   },
   "footer": {
     "orgHeading": "Organisation",
@@ -903,7 +904,7 @@
     "eventsTabRegistrations": "Registrations",
     "eventsTabPhotoBooth": "Photo booth",
     "boothTitle": "Photo booth",
-    "boothIntro": "You photograph, they scan.",
+    "boothIntro": "You photograph, they scan. The code opens over the page, from any photo in the list.",
     "boothEvent": "Event",
     "boothNoEvents": "There are no events yet.",
     "boothNotReady": "The photo booth needs migration 0093 applied in Supabase before it can take photos.",
@@ -2225,7 +2226,19 @@
     "moneyAllYears": "All years together · since {year}",
     "moneyQueueNote": "Open today, whichever year it belongs to. Each one moves to Received once the transfer is matched.",
     "moneyDisbursementsEntered": "{count, plural, one {# hand-over} other {# hand-overs}} entered in the ledger.",
-    "moneyDisbursementsNote": "A hand-over recorded on a year's report has no row there, and still counts in Handed over."
+    "moneyDisbursementsNote": "A hand-over recorded on a year's report has no row there, and still counts in Handed over.",
+    "boothClose": "Close",
+    "boothGalleryOutside": "Photos not in the event's gallery yet: {count}.",
+    "boothGalleryHint": "A photo joins the gallery when its code is scanned. You can also add them yourself; a child's photo always stays out.",
+    "boothGalleryAddAll": "Add all to the gallery",
+    "boothGalleryAddOne": "Add to the gallery",
+    "boothGalleryNotYet": "Not in the event's gallery yet.",
+    "boothGalleryIn": "In the event's gallery",
+    "boothGalleryChild": "A child's photo stays out of the gallery.",
+    "boothGalleryConfirm": "Put these photos ({count}) in this event's public gallery? Anyone can see them there.",
+    "boothGalleryAdding": "Adding… {done} / {total}",
+    "boothGalleryAdded": "Added to the gallery: {count}.",
+    "boothGalleryFailed": "Could not add to the gallery. Try again."
   },
   "forms": {
     "nameLabel": "Full name",
@@ -2772,7 +2785,9 @@
     "sponsorAllImpact": "all of it handed to the beneficiaries",
     "sponsorPartImpact": "{amount} of it handed to the beneficiaries",
     "giftImpactNote": "This sponsorship went to the Impact Fund: handed to the beneficiaries in full, like a donation, with nothing held back for operations.",
-    "giftMixedNote": "Part of it went to the beneficiaries instead."
+    "giftMixedNote": "Part of it went to the beneficiaries instead.",
+    "pledged": "of it pledged, not yet received",
+    "pledgeNote": "Raised counts what has been pledged as well as what has arrived; the ledger at the foot of the page lists only money received."
   },
   "proposals": {
     "title": "Propose a cause",

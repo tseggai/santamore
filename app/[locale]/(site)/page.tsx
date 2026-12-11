@@ -7,7 +7,7 @@ import { HeroSlides, type HeroSlide } from "@/components/home/HeroSlides";
 import { ProposalsList, type PublicProposal } from "@/components/proposals/ProposalsList";
 import { SponsorGrid, type PublicSponsor } from "@/components/partners/SponsorGrid";
 import { landingContent } from "@/content/site/landing";
-import { PLEDGE_COLUMNS, countPledges, withPledges, type PledgeRowBySlug } from "@/lib/pledges";
+import { PLEDGE_COLUMNS, countPledges, shownFigures, withPledges, type PledgeRow, type PledgeRowBySlug } from "@/lib/pledges";
 import { formatCents } from "@/lib/money";
 import { fundraiserPhotoUrl, galleryImageUrl } from "@/lib/storage";
 import { cachedPublic } from "@/lib/public-data";
@@ -31,7 +31,7 @@ async function fetchLanding() {
   try {
     return await cachedPublic(["home"], async (supabase) => {
     const nowIso = new Date().toISOString();
-    const [pagePledges, causePledges, summary, events, board, gallery, causes, proposals, sponsors, testMode, homePhoto] = await Promise.all([
+    const [pagePledges, causePledges, summary, events, board, gallery, causes, proposals, sponsors, testMode, homePhoto, pledgeTotal] = await Promise.all([
       // Open pledges (migration 0090): in pledge mode they count on the board,
       // and on each cause, as they do on the cause's own page.
       supabase.from("v_public_fundraiser_pledges").select(`slug, ${PLEDGE_COLUMNS}`).limit(2000),
@@ -73,12 +73,15 @@ async function fetchLanding() {
         .limit(60),
       supabase.rpc("test_mode"),
       supabase.rpc("public_setting", { p_key: "home_photo" }),
+      // Everything pledged and not yet received, over all years (migration 0103).
+      supabase.from("v_public_pledges_total").select(PLEDGE_COLUMNS).maybeSingle(),
     ]);
     const sponsorRows = (sponsors.data ?? []) as (PublicSponsor & { year: number })[];
     const sponsorYear = sponsorRows[0]?.year ?? null;
     return {
       receivedCents: summary.data?.received_cents ?? 0,
       disbursedCents: summary.data?.disbursed_cents ?? 0,
+      pledgeTotal: (pledgeTotal.data as PledgeRow | null) ?? null,
       events: (events.data ?? []) as { slug: string; name: string; starts_at: string; kind: "race" | "challenge" | "social"; venue: string | null; campaign_slug: string | null; campaign_title: string | null; cover_path: string | null }[],
       board: countPledges(
         (board.data ?? []) as { slug: string; title: string; raised_cents: number; donor_count: number; photo_path: string | null }[],
@@ -100,6 +103,7 @@ async function fetchLanding() {
     return {
       receivedCents: 0,
       disbursedCents: 0,
+      pledgeTotal: null as PledgeRow | null,
       events: [] as { slug: string; name: string; starts_at: string; kind: "race" | "challenge" | "social"; venue: string | null; campaign_slug: string | null; campaign_title: string | null; cover_path: string | null }[],
       board: [] as { slug: string; title: string; raised_cents: number; donor_count: number; photo_path: string | null }[],
       gallery: [] as { id: string; storage_path: string; caption: string | null; event_slug: string | null; campaign_slug: string | null }[],
@@ -129,7 +133,10 @@ export default async function HomePage({
   ]);
   const content = landingContent[locale as Locale];
   const data = await fetchLanding();
-  const { receivedCents, disbursedCents, events, board, gallery, causes, proposals, testMode, homePhoto } = data;
+  const { receivedCents, disbursedCents, events, board, gallery, causes, proposals, testMode, homePhoto, pledgeTotal } = data;
+  // While the site takes pledges only, "so far" is received plus pledged (lib/pledges.ts), and the label says so.
+  const soFar = shownFigures({ raisedCents: receivedCents, donorCount: 0 }, pledgeTotal);
+  const soFarLabel = soFar.pledgesIncluded ? t("proofRaised") : t("proofReceived");
   const [tCampaigns, tRunner] = await Promise.all([getTranslations("campaigns"), getTranslations("runner")]);
 
   const money = (cents: number) => formatCents(cents, locale as Locale, { trimWholeCents: true });
@@ -179,7 +186,7 @@ export default async function HomePage({
     title: t("title"),
     text: t("sub"),
     image: galleryImageUrl(homePhoto),
-    card: { type: "total" as const, value: money(receivedCents), label: t("proofReceived") },
+    card: { type: "total" as const, value: money(soFar.raisedCents), label: soFarLabel },
     primary: { href: "/podrzi", label: t("ctaDonate"), donate: true },
     secondary: { href: "/dashboard/prikupljaj", label: t("ctaStartPage") },
   };
@@ -286,8 +293,8 @@ export default async function HomePage({
           {header(t("howHeading"), t("proofTitle"), t("proofLead"))}
           <div className="mt-8 grid gap-3 sm:grid-cols-2">
             <div className="rounded-brand bg-mist px-5 py-5">
-              <p className="font-mono text-4xl font-extrabold tabular-nums">{money(receivedCents)}</p>
-              <p className="mt-1 text-[14px] text-black/65">{t("proofReceived")}</p>
+              <p className="font-mono text-4xl font-extrabold tabular-nums">{money(soFar.raisedCents)}</p>
+              <p className="mt-1 text-[14px] text-black/65">{soFarLabel}</p>
             </div>
             <div className="rounded-brand bg-mist px-5 py-5">
               <p className="font-mono text-4xl font-extrabold tabular-nums">{money(disbursedCents)}</p>
