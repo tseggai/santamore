@@ -3,7 +3,7 @@
 import { z } from "zod";
 
 import { revalidatePublic } from "@/lib/public-data";
-import { requestAlbumRemoval } from "@/lib/server/photo-album";
+import { removeOwnAlbumPhoto, requestAlbumRemoval } from "@/lib/server/photo-album";
 import { findPhoto, removePhotoById } from "@/lib/server/photo-booth";
 
 /**
@@ -39,6 +39,25 @@ export async function requestPhotoRemoval(input: unknown): Promise<{ ok: boolean
     return { ok: await requestAlbumRemoval(parsed.data.album, parsed.data.photo) };
   } catch (error) {
     console.error("[album] removal request failed:", error);
+    return { ok: false };
+  }
+}
+
+/**
+ * "Delete this photo", from the album link a person named in the
+ * photograph was emailed: unlike everyone else in the album they do not
+ * have to ask. The server checks the entry code against the names on the
+ * photograph before anything is removed.
+ */
+export async function deleteOwnAlbumPhoto(input: unknown): Promise<{ ok: boolean }> {
+  const parsed = z.object({ album: z.string().trim().length(32), photo: z.string().uuid(), entry: z.string().trim().min(8).max(64) }).safeParse(input);
+  if (!parsed.success) return { ok: false };
+  try {
+    const ok = await removeOwnAlbumPhoto(parsed.data.album, parsed.data.photo, parsed.data.entry);
+    if (ok) revalidatePublic();
+    return { ok };
+  } catch (error) {
+    console.error("[album] own delete failed:", error);
     return { ok: false };
   }
 }

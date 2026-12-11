@@ -5,6 +5,7 @@ import { sendEmail } from "@/lib/email/send";
 import { albumDue, albumPath, albumRecipients, cleanAlbumCode, cleanPhotoId, type AlbumBooking } from "@/lib/photo-album";
 import { cleanEntryCode } from "@/lib/entry";
 import { PHOTO_BUCKET, boothSettings, type BoothSettings } from "@/lib/photo-booth";
+import { removePhotoById } from "@/lib/server/photo-booth";
 import { ownPhotoIds } from "@/lib/photo-people";
 import { siteOrigin } from "@/lib/site";
 import { createServiceClient } from "@/lib/supabase/admin";
@@ -69,6 +70,21 @@ export async function albumOwnPhotos(album: AlbumRecord, rawEntryCode: string | 
   if (tagError || !tags) return [];
   const named = new Set((tags as { photo_id: string }[]).map((tag) => tag.photo_id));
   return album.photos.filter((photo) => named.has(photo.id)).map((photo) => photo.id);
+}
+
+/**
+ * Someone named in a photograph deletes it, from the album link that was
+ * emailed to them (owner decision 2026-12-11). The entry code in that link
+ * says who they are; the photograph must be one they, or a guest of theirs,
+ * were named in. It goes everywhere: the album, the gallery, our storage.
+ */
+export async function removeOwnAlbumPhoto(rawCode: string, rawPhotoId: string, rawEntryCode: string): Promise<boolean> {
+  const photoId = cleanPhotoId(rawPhotoId);
+  const album = photoId ? await findAlbum(rawCode) : null;
+  if (!album || !photoId) return false;
+  const own = await albumOwnPhotos(album, rawEntryCode);
+  if (!own.includes(photoId)) return false;
+  return removePhotoById(photoId);
 }
 
 /** One of the album's pictures, for the route that serves it; null when it is not in this album or is gone. */
@@ -173,7 +189,8 @@ export async function sendAlbumLinks(options: { eventId?: string; now?: number }
             url: `${origin}/${locale}${albumPath(code)}${entryCode && own.length > 0 ? `?moje=${entryCode}` : ""}`,
             photos: count,
             own: own.slice(0, OWN_IN_EMAIL).map((photoId) => ({
-              page: `${origin}/${locale}${albumPath(code, photoId)}`,
+              // their own photographs open with who they are, so they can delete one themselves
+              page: `${origin}/${locale}${albumPath(code, photoId)}${entryCode ? `?moje=${entryCode}` : ""}`,
               // A small copy through the site's image resizer: a letter should not carry full-size pictures.
               thumb: `${origin}/_next/image?url=${encodeURIComponent(`/api/album/${code}/${photoId}`)}&w=384&q=75`,
             })),

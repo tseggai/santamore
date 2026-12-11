@@ -5,6 +5,7 @@ import { hasLocale } from "next-intl";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 
 import { EVENT_TIME_ZONE } from "@/lib/events";
+import { cleanEntryCode } from "@/lib/entry";
 import { albumPath } from "@/lib/photo-album";
 import { albumOwnPhotos, findAlbum, type AlbumPhoto } from "@/lib/server/photo-album";
 import { Link } from "@/i18n/navigation";
@@ -35,11 +36,14 @@ export default async function AlbumPage({ params, searchParams }: { params: Prom
   // Opened from the person's own email: the photographs they were named in come first.
   const ownIds = await albumOwnPhotos(album, moje).catch((): string[] => []);
   const own = album.photos.filter((photo) => ownIds.includes(photo.id));
+  // Their own photographs open with who they are, so they can delete one themselves.
+  const entry = own.length > 0 ? cleanEntryCode(moje) : null;
+  const photoHref = (photo: AlbumPhoto) => `${albumPath(album.code, photo.id)}${entry && ownIds.includes(photo.id) ? `?moje=${entry}` : ""}`;
   const grid = (photos: AlbumPhoto[], eager: number) => (
     <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
       {photos.map((photo, index) => (
         <li key={photo.id}>
-          <Link href={albumPath(album.code, photo.id)} aria-label={t("albumOpen", { number: album.photos.length - album.photos.indexOf(photo) })} className="group relative block overflow-hidden rounded-lg bg-mist">
+          <Link href={photoHref(photo)} aria-label={t("albumOpen", { number: album.photos.length - album.photos.indexOf(photo) })} className="group relative block overflow-hidden rounded-lg bg-mist">
             <Image
               src={`/api/album/${album.code}/${photo.id}`}
               alt=""

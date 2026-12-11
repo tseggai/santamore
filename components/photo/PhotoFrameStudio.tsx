@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { deleteMyPhoto, requestPhotoRemoval } from "@/app/[locale]/(site)/foto/actions";
+import { deleteMyPhoto, deleteOwnAlbumPhoto, requestPhotoRemoval } from "@/app/[locale]/(site)/foto/actions";
 import { Link } from "@/i18n/navigation";
 import { FRAME_DESIGNS, FRAME_SHAPES, type FrameDesign, type FrameShape } from "@/lib/photo-booth";
 import { FRAME_ART, drawFrame, type FrameArt, type FrameArtKey, type FrameFonts } from "@/lib/photo-frame";
@@ -131,9 +131,11 @@ export function PhotoFrameStudio({
   /**
    * Opened from an event's album, which everyone who came can see: the
    * picture is read through the album, and it cannot be deleted from here.
-   * "Remove this photo" asks staff instead.
+   * "Remove this photo" asks staff instead. With `ownEntry` the person was
+   * named in the photograph and came through their own emailed link: they
+   * delete it themselves.
    */
-  album?: { code: string; photoId: string; requested: boolean } | null;
+  album?: { code: string; photoId: string; requested: boolean; ownEntry?: string | null } | null;
 }) {
   const t = useTranslations("photo");
   const locale = useLocale();
@@ -252,7 +254,10 @@ export function PhotoFrameStudio({
 
   const remove = async () => {
     setBusy(true);
-    const result = await deleteMyPhoto({ code }).catch(() => ({ ok: false }));
+    const result = await (album?.ownEntry
+      ? deleteOwnAlbumPhoto({ album: album.code, photo: album.photoId, entry: album.ownEntry })
+      : deleteMyPhoto({ code })
+    ).catch(() => ({ ok: false }));
     setBusy(false);
     if (result.ok) {
       if (url) URL.revokeObjectURL(url);
@@ -342,7 +347,7 @@ export function PhotoFrameStudio({
       </div>
 
       {/* the way out, in plain sight. From an album, which is not the person's alone, it is a request to staff. */}
-      {album ? (
+      {album && !album.ownEntry ? (
         <section className="mt-10 rounded-lg bg-mist p-5 sm:p-6">
           <h2 className="text-[16px] font-bold">{t("removalTitle")}</h2>
           {asked ? (
@@ -369,11 +374,11 @@ export function PhotoFrameStudio({
         </section>
       ) : (
         <section className="mt-10 rounded-lg bg-mist p-5 sm:p-6">
-          <h2 className="text-[16px] font-bold">{t("deleteTitle")}</h2>
-          <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-black/70">{t(inGallery ? "deleteBodyGallery" : "deleteBody")}</p>
+          <h2 className="text-[16px] font-bold">{t(album ? "ownDeleteTitle" : "deleteTitle")}</h2>
+          <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-black/70">{t(album ? "ownDeleteBody" : inGallery ? "deleteBodyGallery" : "deleteBody")}</p>
           {confirming ? (
             <div className="mt-4">
-              <p className="text-[14.5px] font-semibold">{t("deleteConfirm")}</p>
+              <p className="text-[14.5px] font-semibold">{t(album ? "ownDeleteConfirm" : "deleteConfirm")}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" disabled={busy} onClick={() => void remove()} className="inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-60">
                   {t("deleteYes")}
@@ -385,7 +390,7 @@ export function PhotoFrameStudio({
             </div>
           ) : (
             <button type="button" onClick={() => setConfirming(true)} className="mt-4 inline-flex h-12 items-center justify-center rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark">
-              {t("delete")}
+              {t(album ? "ownDeleteTitle" : "delete")}
             </button>
           )}
         </section>

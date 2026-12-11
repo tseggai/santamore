@@ -6,8 +6,9 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { PhotoFrameStudio } from "@/components/photo/PhotoFrameStudio";
 import { EVENT_TIME_ZONE } from "@/lib/events";
 import { albumPath, cleanPhotoId } from "@/lib/photo-album";
-import { findAlbum } from "@/lib/server/photo-album";
-import { Link } from "@/i18n/navigation";
+import { cleanEntryCode } from "@/lib/entry";
+import { albumOwnPhotos, findAlbum } from "@/lib/server/photo-album";
+import { Link, redirect } from "@/i18n/navigation";
 import { htmlLang, routing, type Locale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
@@ -20,12 +21,12 @@ export const metadata: Metadata = {
 /**
  * One photograph of an event's album, in the frame studio: the same frames
  * and sharing as a photograph opened by its own code. What differs is the
- * way out: from the album a photograph can only be asked to be removed.
- * Opening it here does not put it in the public gallery; only the person's
- * own scan at the booth does that.
+ * way out: from the album a photograph can be asked to be removed, and
+ * someone named in it, arriving through their own emailed link, can delete
+ * it themselves.
  */
-export default async function AlbumPhotoPage({ params }: { params: Promise<{ locale: string; code: string; photo: string }> }) {
-  const { locale, code, photo } = await params;
+export default async function AlbumPhotoPage({ params, searchParams }: { params: Promise<{ locale: string; code: string; photo: string }>; searchParams: Promise<{ moje?: string }> }) {
+  const [{ locale, code, photo }, { moje }] = await Promise.all([params, searchParams]);
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
   const t = await getTranslations("photo");
@@ -33,7 +34,15 @@ export default async function AlbumPhotoPage({ params }: { params: Promise<{ loc
   const photoId = cleanPhotoId(photo);
   const album = photoId ? await findAlbum(code).catch(() => null) : null;
   const found = album?.photos.find((candidate) => candidate.id === photoId);
-  if (!album || !found) notFound();
+  if (!album) notFound();
+  // The link we emailed carries who it was sent to: named in this photograph, they may delete it themselves.
+  const entry = cleanEntryCode(moje);
+  // A photograph that has just been deleted, or was taken down: back to the album it was in.
+  if (!found) {
+    redirect({ href: entry ? `${albumPath(album.code)}?moje=${entry}` : albumPath(album.code), locale });
+    return null;
+  }
+  const own = entry ? (await albumOwnPhotos(album, entry).catch((): string[] => [])).includes(found.id) : false;
 
   const slogan = album.settings.sloganKey === "custom" ? (album.settings.sloganText ?? "") : t(`slogan.${album.settings.sloganKey}`);
   const date = album.event.startsAt
@@ -42,7 +51,7 @@ export default async function AlbumPhotoPage({ params }: { params: Promise<{ loc
 
   return (
     <div className="mx-auto max-w-3xl px-5 py-10 sm:py-14">
-      <Link href={albumPath(album.code)} className="inline-block text-[14.5px] font-semibold text-sea transition-colors hover:text-sea-2">
+      <Link href={entry ? `${albumPath(album.code)}?moje=${entry}` : albumPath(album.code)} className="inline-block text-[14.5px] font-semibold text-sea transition-colors hover:text-sea-2">
         ← {t("albumBack")}
       </Link>
       <p className="type-eyebrow mt-4 text-sea/80">{album.event.name}</p>
@@ -57,7 +66,7 @@ export default async function AlbumPhotoPage({ params }: { params: Promise<{ loc
           eventHref={null}
           inGallery={false}
           defaultCaption={t("caption", { slogan, event: album.event.name })}
-          album={{ code: album.code, photoId: found.id, requested: found.removalRequested }}
+          album={{ code: album.code, photoId: found.id, requested: found.removalRequested, ownEntry: own ? entry : null }}
         />
       </div>
     </div>
