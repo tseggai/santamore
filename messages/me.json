@@ -2772,7 +2772,9 @@
     "sponsorAllImpact": "sve predato korisnicima",
     "sponsorPartImpact": "{amount} od toga predato korisnicima",
     "giftImpactNote": "Ovo sponzorstvo je otišlo u Fond uticaja: u cjelini predato korisnicima, kao donacija, bez zadržavanja za operativu.",
-    "giftMixedNote": "Dio je umjesto toga otišao korisnicima."
+    "giftMixedNote": "Dio je umjesto toga otišao korisnicima.",
+    "pledged": "od toga obećano, još nije stiglo",
+    "pledgeNote": "Prikupljeno uključuje i ono što je obećano, ne samo ono što je stiglo; registar na dnu stranice navodi samo primljeni novac."
   },
   "proposals": {
     "title": "Predloži cilj",

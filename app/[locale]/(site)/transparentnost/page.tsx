@@ -13,6 +13,7 @@ import { SponsorGrid } from "@/components/partners/SponsorGrid";
 import { groupDonors, type GiftDetail, type PublicSponsor } from "@/lib/sponsors";
 import { formatShortDate } from "@/lib/dates";
 import { formatCents, formatSignedCents } from "@/lib/money";
+import { PLEDGE_COLUMNS, countPledges, shownFigures, type PledgeRow, type PledgeRowBySlug } from "@/lib/pledges";
 import { disbursementDocUrl } from "@/lib/storage";
 import { cachedPublic } from "@/lib/public-data";
 import { Link } from "@/i18n/navigation";
@@ -107,6 +108,14 @@ interface TeamRow {
   member_count: number;
   campaign_slug: string | null;
 }
+/** A donation pledge of the year, as the donor wall shows a gift (migration 0102). */
+interface PledgeWallRow {
+  entry_date: string;
+  amount_cents: number;
+  display_name: string | null;
+  fundraiser_title: string | null;
+  campaign_title: string | null;
+}
 interface CampaignRow {
   slug: string;
   title: string;
@@ -142,7 +151,7 @@ function fetchLedger(year: number | null) {
   const to = year ? `${year + 1}-01-01` : null;
   const windowed = <T extends { gte: (c: string, v: string) => T; lt: (c: string, v: string) => T }>(q: T) =>
     from && to ? q.gte("entry_date", from).lt("entry_date", to) : q;
-  const [summary, ops, inRows, outRows, adjustments, yearStats, yearReports, events, supporters, deals, campaignsOfYear, volunteerRows] = await Promise.all([
+  const [summary, ops, inRows, outRows, adjustments, yearStats, yearReports, events, supporters, deals, campaignsOfYear, volunteerRows, yearPledges, pledgeWall] = await Promise.all([
     supabase.from("v_public_ledger_summary").select("*").single(),
     supabase.from("v_public_ops_total").select("*").single(),
     windowed(supabase.from("v_public_ledger_in").select("*")).order("entry_date", { ascending: false }).limit(year ? 1000 : 150),
@@ -165,16 +174,27 @@ function fetchLedger(year: number | null) {
     year
       ? supabase.from("v_public_team").select("full_name, years").eq("kind", "volunteer").contains("years", [year]).order("sort_order").order("full_name")
       : Promise.resolve({ data: [] as { full_name: string; years: number[] }[] }),
+    // What is pledged in the year and not yet received (migration 0102):
+    // the figure, and the donation pledges one by one for the donor wall.
+    year
+      ? supabase.from("v_public_year_pledges").select(PLEDGE_COLUMNS).eq("year", year).maybeSingle()
+      : Promise.resolve({ data: null as PledgeRow | null }),
+    year
+      ? windowed(supabase.from("v_public_year_pledge_wall").select("entry_date, amount_cents, display_name, fundraiser_title, campaign_title")).order("entry_date", { ascending: false }).limit(1000)
+      : Promise.resolve({ data: [] as PledgeWallRow[] }),
   ]);
   // The year's causes, and the pages and teams raising for them.
   const causes = (campaignsOfYear.data ?? []) as CampaignRow[];
   const causeSlugs = causes.map((c) => c.slug);
-  const [pages, teams] = causeSlugs.length > 0
+  const [pages, teams, pagePledges, teamPledges] = causeSlugs.length > 0
     ? await Promise.all([
         supabase.from("v_leaderboard").select("slug, title, raised_cents, campaign_slug").in("campaign_slug", causeSlugs).order("raised_cents", { ascending: false }).limit(200),
         supabase.from("v_leaderboard_teams").select("slug, name, raised_cents, member_count, campaign_slug").in("campaign_slug", causeSlugs).order("raised_cents", { ascending: false }).limit(200),
+        // Open pledges per page and per team (migration 0090): in pledge mode they count, as on the boards.
+        supabase.from("v_public_fundraiser_pledges").select(`slug, ${PLEDGE_COLUMNS}`).limit(2000),
+        supabase.from("v_public_team_pledges").select(`slug, ${PLEDGE_COLUMNS}`).limit(500),
       ])
-    : [{ data: [] as PageRow[] }, { data: [] as TeamRow[] }];
+    : [{ data: [] as PageRow[] }, { data: [] as TeamRow[] }, { data: [] as PledgeRowBySlug[] }, { data: [] as PledgeRowBySlug[] }];
   // Each supporter's gifts of the year, for the detail behind a tile or chip.
   const giftsOf = new Map<string, GiftDetail[]>();
   for (const d of (deals.data ?? []) as DealRow[]) {
@@ -199,8 +219,10 @@ function fetchLedger(year: number | null) {
     events: (events.data ?? []) as EventRow[],
     supporters: ((supporters.data ?? []) as SupporterRow[]).map((su) => ({ ...su, gifts: giftsOf.get(su.id) ?? [] })),
     causes,
-    pages: (pages.data ?? []) as PageRow[],
-    teams: (teams.data ?? []) as TeamRow[],
+    pages: countPledges((pages.data ?? []) as PageRow[], pagePledges.data as PledgeRowBySlug[] | null),
+    teams: countPledges((teams.data ?? []) as TeamRow[], teamPledges.data as PledgeRowBySlug[] | null),
+    yearPledges: (yearPledges.data as PledgeRow | null) ?? null,
+    pledgeWall: (pledgeWall.data ?? []) as PledgeWallRow[],
     volunteers: ((volunteerRows.data ?? []) as { full_name: string }[]).map((row) => row.full_name),
   };
   });
@@ -233,7 +255,7 @@ export default async function LedgerPage({
   const thisYear = new Date().getFullYear();
   const year = godina === "sve" ? null : /^\d{4}$/.test(godina ?? "") ? Number(godina) : thisYear;
 
-  const { summary, opsCents, inRows, outRows, adjustments, yearStats, yearReports, events, supporters: yearSupporters, pages, teams, volunteers: teamVolunteers } = await fetchLedger(year);
+  const { summary, opsCents, inRows, outRows, adjustments, yearStats, yearReports, events, supporters: yearSupporters, pages, teams, volunteers: teamVolunteers, yearPledges, pledgeWall } = await fetchLedger(year);
   // Organisations are sponsors, shown with their logos; individuals are donors, listed by name.
   const supporters = yearSupporters.filter((su) => su.kind === "sponsor");
   const individualDonors = yearSupporters.filter((su) => su.kind === "donor");
@@ -258,10 +280,19 @@ export default async function LedgerPage({
   // The donor wall: every named gift of the year, one chip per name, plus
   // an individual supporter's gifts that fed operations (those are not
   // ledger rows, since they never went to a beneficiary).
+  // While the site takes pledges only, a pledger is a donor (lib/pledges.ts):
+  // the year's raised figure and donor count are the view's received-plus-
+  // pledged, and the people who pledged stand on the wall with those who gave.
+  const shown = shownFigures({ raisedCents: derived?.received_cents ?? 0, donorCount: derived?.donor_count ?? 0 }, yearPledges);
   const donors = groupDonors([
     ...inRows.flatMap((row) =>
       row.display_name ? [{ name: row.display_name, amount_cents: row.amount_cents, target: row.campaign_title ?? row.fundraiser_title ?? null, date: row.entry_date }] : [],
     ),
+    ...(shown.pledgesIncluded
+      ? pledgeWall.flatMap((row) =>
+          row.display_name ? [{ name: row.display_name, amount_cents: row.amount_cents, target: row.campaign_title ?? row.fundraiser_title ?? null, date: row.entry_date }] : [],
+        )
+      : []),
     ...individualDonors.flatMap((su) =>
       (su.gifts ?? []).filter((g) => g.fund !== "impact" && !g.in_kind).map((g) => ({ name: su.name, amount_cents: g.amount_cents, target: g.target, date: g.date })),
     ),
@@ -277,6 +308,7 @@ export default async function LedgerPage({
   const stats: YearStats | null = derived
     ? {
         ...derived,
+        donor_count: shown.donorCount,
         event_count: derived.event_count + recordedEvents.length,
         supporter_count: supporters.length,
       }
@@ -532,6 +564,7 @@ export default async function LedgerPage({
         <p className="mt-1.5 text-[14.5px] leading-relaxed text-black/60">
           {tense === "past" ? tYears("pastLead") : tense === "current" ? tYears("currentLead") : tYears("futureLead")}
           {recordedOutsideLedger ? ` ${tYears("legacyNote")}` : ""}
+          {shown.pledgesIncluded ? ` ${tYears("pledgeNote")}` : ""}
         </p>
       ) : null}
 
@@ -539,7 +572,8 @@ export default async function LedgerPage({
       <div className="mt-4 rounded-brand bg-sea p-5 text-paper">
         {stats ? (
           <>
-            {heroRow(tYears("received"), stats.received_cents)}
+            {heroRow(tYears("received"), shown.raisedCents)}
+            {shown.pledgedCents > 0 ? heroRow(tYears("pledged"), shown.pledgedCents) : null}
             {heroRow(tYears("disbursed"), stats.disbursed_cents)}
             {heroRow(tYears("operations"), stats.operations_cents, true)}
           </>

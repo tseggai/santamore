@@ -2772,7 +2772,9 @@
     "sponsorAllImpact": "all of it handed to the beneficiaries",
     "sponsorPartImpact": "{amount} of it handed to the beneficiaries",
     "giftImpactNote": "This sponsorship went to the Impact Fund: handed to the beneficiaries in full, like a donation, with nothing held back for operations.",
-    "giftMixedNote": "Part of it went to the beneficiaries instead."
+    "giftMixedNote": "Part of it went to the beneficiaries instead.",
+    "pledged": "of it pledged, not yet received",
+    "pledgeNote": "Raised counts what has been pledged as well as what has arrived; the ledger at the foot of the page lists only money received."
   },
   "proposals": {
     "title": "Propose a cause",
