@@ -904,7 +904,7 @@
     "eventsTabRegistrations": "Registrations",
     "eventsTabPhotoBooth": "Photo booth",
     "boothTitle": "Photo booth",
-    "boothIntro": "You photograph, they scan. The code opens over the page, from any photo in the list.",
+    "boothIntro": "You photograph, they scan. Every photo joins the event's gallery as it is taken.",
     "boothEvent": "Event",
     "boothNoEvents": "There are no events yet.",
     "boothNotReady": "The photo booth needs migration 0093 applied in Supabase before it can take photos.",
@@ -2229,7 +2229,7 @@
     "moneyDisbursementsNote": "A hand-over recorded on a year's report has no row there, and still counts in Handed over.",
     "boothClose": "Close",
     "boothGalleryOutside": "Photos not in the event's gallery yet: {count}.",
-    "boothGalleryHint": "A photo joins the gallery when its code is scanned. You can also add them yourself; a child's photo always stays out.",
+    "boothGalleryHint": "New photos join the gallery as they are taken. These did not: add them yourself. A photo with a child in it always stays out.",
     "boothGalleryAddAll": "Add all to the gallery",
     "boothGalleryAddOne": "Add to the gallery",
     "boothGalleryNotYet": "Not in the event's gallery yet.",
@@ -2238,7 +2238,9 @@
     "boothGalleryConfirm": "Put these photos ({count}) in this event's public gallery? Anyone can see them there.",
     "boothGalleryAdding": "Adding… {done} / {total}",
     "boothGalleryAdded": "Added to the gallery: {count}.",
-    "boothGalleryFailed": "Could not add to the gallery. Try again."
+    "boothGalleryFailed": "Could not add to the gallery. Try again.",
+    "boothAutoGallery": "Each photo goes into the event's public gallery as it is taken. The person can delete it from the page their code opens.",
+    "boothChild": "A child is in this photo: keep it out of the public gallery"
   },
   "forms": {
     "nameLabel": "Full name",
@@ -2903,7 +2905,7 @@
     "frameAlt": "Your photo in a Santamore frame: {slogan}, {event}",
     "delete": "Delete my photo",
     "deleteTitle": "Delete my photo",
-    "deleteBodyGallery": "Your photo will be added to this event's gallery. Delete it if you do not want it added.",
+    "deleteBodyGallery": "Your photo is in this event's gallery. Delete it if you would rather it was not.",
     "deleteBody": "Delete it and it is gone from our storage, and this link stops working.",
     "viewPhotos": "View event photos",
     "deleteConfirm": "Delete this photo for good? The link will stop working.",
@@ -2927,7 +2929,10 @@
     "removalAsked": "Thank you. We have your request and will take this photo down.",
     "removalFailed": "Could not send the request. Try again.",
     "albumYours": "Your photos",
-    "albumAll": "All photos"
+    "albumAll": "All photos",
+    "ownDeleteTitle": "Delete this photo",
+    "ownDeleteBody": "You are named in this photo, so you can delete it yourself. It goes from the album and from the event's gallery, for everyone.",
+    "ownDeleteConfirm": "Delete this photo for good? It leaves the album and the gallery for everyone."
   },
   "entry": {
     "title": "Your entry code",

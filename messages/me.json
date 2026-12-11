@@ -904,7 +904,7 @@
     "eventsTabRegistrations": "Prijave",
     "eventsTabPhotoBooth": "Foto-kutak",
     "boothTitle": "Foto-kutak",
-    "boothIntro": "Vi fotografišete, oni skeniraju.",
+    "boothIntro": "Vi fotografišete, oni skeniraju. Svaka fotografija ulazi u galeriju događaja čim je snimljena.",
     "boothEvent": "Događaj",
     "boothNoEvents": "Još nema događaja.",
     "boothNotReady": "Foto-kutak traži da se u Supabase-u primijeni migracija 0093 prije prvog fotografisanja.",
@@ -2229,7 +2229,7 @@
     "moneyDisbursementsNote": "Isplata zabilježena u izvještaju godine nema svoj red tamo, ali se računa u Isplaćeno.",
     "boothClose": "Zatvori",
     "boothGalleryOutside": "Fotografija koje još nisu u galeriji događaja: {count}.",
-    "boothGalleryHint": "Fotografija ulazi u galeriju kada se njen kod skenira. Možete ih dodati i sami; fotografija djeteta uvijek ostaje van galerije.",
+    "boothGalleryHint": "Nove fotografije ulaze u galeriju čim su snimljene. Ove nisu: dodajte ih sami. Fotografija na kojoj je dijete uvijek ostaje van galerije.",
     "boothGalleryAddAll": "Dodaj sve u galeriju",
     "boothGalleryAddOne": "Dodaj u galeriju",
     "boothGalleryNotYet": "Još nije u galeriji događaja.",
@@ -2238,7 +2238,9 @@
     "boothGalleryConfirm": "Staviti ove fotografije ({count}) u javnu galeriju ovog događaja? Tamo ih svako može vidjeti.",
     "boothGalleryAdding": "Dodajem… {done} / {total}",
     "boothGalleryAdded": "Dodato u galeriju: {count}.",
-    "boothGalleryFailed": "Dodavanje u galeriju nije uspjelo. Pokušajte ponovo."
+    "boothGalleryFailed": "Dodavanje u galeriju nije uspjelo. Pokušajte ponovo.",
+    "boothAutoGallery": "Svaka fotografija ide u javnu galeriju događaja čim je snimljena. Osoba je može obrisati sa stranice koju otvara njen kod.",
+    "boothChild": "Na fotografiji je dijete: ne stavljaj je u javnu galeriju"
   },
   "forms": {
     "nameLabel": "Ime i prezime",
@@ -2903,7 +2905,7 @@
     "frameAlt": "Vaša fotografija u Santamore okviru: {slogan}, {event}",
     "delete": "Obriši moju fotografiju",
     "deleteTitle": "Obriši moju fotografiju",
-    "deleteBodyGallery": "Vaša fotografija će biti dodata u galeriju ovog događaja. Obrišite je ako ne želite da bude dodata.",
+    "deleteBodyGallery": "Vaša fotografija je u galeriji ovog događaja. Obrišite je ako ne želite da bude tamo.",
     "deleteBody": "Ako je obrišete, nestaje iz našeg skladišta i ovaj link prestaje da radi.",
     "viewPhotos": "Pogledaj fotografije sa događaja",
     "deleteConfirm": "Trajno obrisati ovu fotografiju? Link više neće raditi.",
@@ -2927,7 +2929,10 @@
     "removalAsked": "Hvala. Primili smo vaš zahtjev i uklonićemo ovu fotografiju.",
     "removalFailed": "Zahtjev nije poslat. Pokušajte ponovo.",
     "albumYours": "Vaše fotografije",
-    "albumAll": "Sve fotografije"
+    "albumAll": "Sve fotografije",
+    "ownDeleteTitle": "Obriši ovu fotografiju",
+    "ownDeleteBody": "Označeni ste na ovoj fotografiji, pa je možete sami obrisati. Nestaje iz albuma i iz galerije događaja, za sve.",
+    "ownDeleteConfirm": "Trajno obrisati ovu fotografiju? Nestaje iz albuma i iz galerije za sve."
   },
   "entry": {
     "title": "Vaš ulazni kod",

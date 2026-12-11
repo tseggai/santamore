@@ -10,4 +10,6 @@
 
 update public.campaigns
    set cover_path = '/causes/santamore-26.jpg'
- where slug = 'santamore-26';
+ where slug = 'santamore-26'
+   -- only when the cause has no cover: one uploaded in the console is never replaced
+   and cover_path is null;

@@ -52,8 +52,9 @@ const fieldClass = "mt-1 w-full rounded-lg border-[1.5px] border-line bg-paper p
  * its slogan, one big button for the camera, then the photographs taken.
  * A photograph's QR code opens over the page, wherever the volunteer is
  * in the list: right after it is taken, or from its tile later. Nobody
- * ticks an agreement: the scan is the agreement and puts the photograph in
- * the event's gallery; staff can also put photographs there themselves.
+ * ticks an agreement: every photograph joins the event's gallery as it is
+ * taken, unless the volunteer marks a child in it, and the person can
+ * delete it from the page their code opens.
  */
 export function PhotoBooth({
   events,
@@ -94,6 +95,8 @@ export function PhotoBooth({
   const overlay = useRef<HTMLDialogElement>(null);
   /** Photographs going into the gallery: how many are done, of how many. */
   const [adding, setAdding] = useState<{ done: number; total: number } | null>(null);
+  /** A child is in the next photograph: it stays out of the public gallery. Asked for every photograph afresh. */
+  const [child, setChild] = useState(false);
   const [galleryNote, setGalleryNote] = useState<{ text: string; failed: boolean } | null>(null);
   const [nameText, setNameText] = useState("");
   const [nameNote, setNameNote] = useState<string | null>(null);
@@ -152,9 +155,10 @@ export function PhotoBooth({
       const path = `${selectedId}/${crypto.randomUUID()}.jpg`;
       const { error: uploadError } = await createClient().storage.from(PHOTO_BUCKET).upload(path, picture, { contentType: "image/jpeg" });
       if (uploadError) throw uploadError;
-      const result = await recordEventPhoto({ eventId: selectedId, path });
+      const result = await recordEventPhoto({ eventId: selectedId, path, isMinor: child });
       if (!result.ok || !result.code || !result.id) throw new Error(result.error ?? "server");
       setShown({ id: result.id, code: result.code, opened: false, fresh: true });
+      setChild(false);
       router.refresh();
     } catch (cause) {
       const why = describeUploadError(cause);
@@ -323,6 +327,11 @@ export function PhotoBooth({
             >
               {state === "busy" ? t("boothSending") : t("boothTake")}
             </button>
+            <p className="mt-3 text-[14px] leading-relaxed text-black/65">{t("boothAutoGallery")}</p>
+            <label className="mt-2 flex cursor-pointer items-start gap-2.5 text-[15px] leading-snug">
+              <input type="checkbox" checked={child} onChange={(event) => setChild(event.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-sea" />
+              {t("boothChild")}
+            </label>
           </section>
 
           <dialog
