@@ -7,7 +7,7 @@ import { PHOTO_BUCKET, SLOGAN_KEYS, SLOGAN_MAX, generatePhotoCode } from "@/lib/
 import { revalidatePublic } from "@/lib/public-data";
 import { isStaffRole } from "@/lib/roles";
 import { sendAlbumLinks, type AlbumSendResult } from "@/lib/server/photo-album";
-import { photoOpened, removePhotoById } from "@/lib/server/photo-booth";
+import { photoOpened, publishEventPhotos, removePhotoById } from "@/lib/server/photo-booth";
 import { createClient } from "@/lib/supabase/server";
 
 export interface BoothResult {
@@ -68,8 +68,9 @@ const photoSchema = z.object({
  * ticks an agreement: the person scans the code, holds the photograph and
  * may delete it. A photograph nobody scans is kept (owner decision
  * 2026-12-08, replacing the removal of 2026-12-04): it stays in the booth's
- * list, private, where staff can show its code again or delete it. Only a
- * scan puts a photograph in the public gallery.
+ * list, private, where staff can show its code again or delete it. A scan
+ * puts a photograph in the public gallery; so can staff, from the booth
+ * (addPhotosToGallery).
  */
 export async function recordEventPhoto(input: unknown): Promise<BoothResult> {
   const parsed = photoSchema.safeParse(input);
@@ -122,6 +123,29 @@ export async function deleteEventPhoto(input: unknown): Promise<BoothResult> {
   revalidatePublic();
   revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
   return { ok: true };
+}
+
+/**
+ * Staff put photographs in the event's public gallery without a scan: one
+ * (`ids`), or every one of the event not there yet. A child's photograph
+ * stays out. The work is done a few at a time: `remaining` says how many
+ * are left, and the booth calls again until none are.
+ */
+export async function addPhotosToGallery(input: unknown): Promise<{ ok: boolean; published: number; remaining: number }> {
+  const none = { ok: false, published: 0, remaining: 0 };
+  const parsed = z.object({ eventId: z.string().uuid(), ids: z.array(z.string().uuid()).max(300).optional() }).safeParse(input);
+  if (!parsed.success) return none;
+  const auth = await staffUser();
+  if (!auth) return none;
+  try {
+    const result = await publishEventPhotos(parsed.data.eventId, parsed.data.ids);
+    if (result.published > 0) revalidatePublic();
+    revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
+    return { ok: true, ...result };
+  } catch (error) {
+    console.error("[photo] add to gallery failed:", error);
+    return none;
+  }
 }
 
 /**

@@ -99,7 +99,8 @@
     "causesHeading": "Za šta trenutno prikupljamo",
     "proposalsHeading": "Tvoja zajednica, tvoj cilj.",
     "testModeBanner": "Test režim — brojke na ovom sajtu su vježba, ne pravi pokloni.",
-    "partnersTiers": "Nivoi sponzorstva"
+    "partnersTiers": "Nivoi sponzorstva",
+    "proofRaised": "prikupljeno do sada, sa obećanim prilozima"
   },
   "footer": {
     "orgHeading": "Organizacija",
@@ -2225,7 +2226,19 @@
     "moneyAllYears": "Sve godine zajedno · od {year}",
     "moneyQueueNote": "Otvoreno danas, bez obzira na godinu. Svaka stavka prelazi u Primljeno kada se uplata upari.",
     "moneyDisbursementsEntered": "Isplata unesenih u registar: {count}.",
-    "moneyDisbursementsNote": "Isplata zabilježena u izvještaju godine nema svoj red tamo, ali se računa u Isplaćeno."
+    "moneyDisbursementsNote": "Isplata zabilježena u izvještaju godine nema svoj red tamo, ali se računa u Isplaćeno.",
+    "boothClose": "Zatvori",
+    "boothGalleryOutside": "Fotografija koje još nisu u galeriji događaja: {count}.",
+    "boothGalleryHint": "Fotografija ulazi u galeriju kada se njen kod skenira. Možete ih dodati i sami; fotografija djeteta uvijek ostaje van galerije.",
+    "boothGalleryAddAll": "Dodaj sve u galeriju",
+    "boothGalleryAddOne": "Dodaj u galeriju",
+    "boothGalleryNotYet": "Još nije u galeriji događaja.",
+    "boothGalleryIn": "U galeriji događaja",
+    "boothGalleryChild": "Fotografija djeteta ostaje van galerije.",
+    "boothGalleryConfirm": "Staviti ove fotografije ({count}) u javnu galeriju ovog događaja? Tamo ih svako može vidjeti.",
+    "boothGalleryAdding": "Dodajem… {done} / {total}",
+    "boothGalleryAdded": "Dodato u galeriju: {count}.",
+    "boothGalleryFailed": "Dodavanje u galeriju nije uspjelo. Pokušajte ponovo."
   },
   "forms": {
     "nameLabel": "Ime i prezime",
