@@ -27,7 +27,13 @@ export function disbursementDocUrl(path: string | null): string | null {
   return publicStorageUrl("disbursement-docs", path);
 }
 
+/**
+ * A picture from the gallery bucket. A site file ("/causes/…") or a full
+ * URL is used as it is, so a cover can be a picture shipped with the site.
+ */
 export function galleryImageUrl(path: string | null): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//.test(path) || path.startsWith("/")) return path;
   return publicStorageUrl("gallery", path);
 }
 
