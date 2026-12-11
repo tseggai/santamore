@@ -58,7 +58,7 @@ const photoSchema = z.object({
   eventId: z.string().uuid(),
   /** Where the console put the picture: <event id>/<uuid>.jpg in the private bucket. */
   path: z.string().regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpg$/),
-  /** A child's photograph stays out of the public gallery. */
+  /** A child is in the photograph: it stays out of the public gallery. */
   isMinor: z.boolean().default(false),
 });
 
@@ -68,9 +68,14 @@ const photoSchema = z.object({
  * ticks an agreement: the person scans the code, holds the photograph and
  * may delete it. A photograph nobody scans is kept (owner decision
  * 2026-12-08, replacing the removal of 2026-12-04): it stays in the booth's
- * list, private, where staff can show its code again or delete it. A scan
- * puts a photograph in the public gallery; so can staff, from the booth
- * (addPhotosToGallery).
+ * list, where staff can show its code again or delete it. It joins the
+ * event's public gallery as it is recorded (owner decision 2026-12-11,
+ * replacing "only a scan publishes"), and leaves it when the person deletes
+ * it from their page, when someone named in it deletes it from their album
+ * link, or when staff act on a request. A photograph with a child in it is
+ * marked by the volunteer and stays out (Child Safeguarding Policy: a
+ * child's photograph is published only with the parent's consent). If the
+ * gallery copy fails the photograph is still kept; the booth can add it.
  */
 export async function recordEventPhoto(input: unknown): Promise<BoothResult> {
   const parsed = photoSchema.safeParse(input);
@@ -88,6 +93,13 @@ export async function recordEventPhoto(input: unknown): Promise<BoothResult> {
       .select("id")
       .single();
     if (!error && row) {
+      if (!isMinor) {
+        const added = await publishEventPhotos(eventId, [row.id]).catch((cause) => {
+          console.error("[photo] gallery copy failed:", cause);
+          return null;
+        });
+        if (added && added.published > 0) revalidatePublic();
+      }
       revalidatePath("/[locale]/admin/dogadjaji/foto", "page");
       return { ok: true, code, id: row.id };
     }
