@@ -16,6 +16,17 @@ import { htmlLang, routing, type Locale } from "@/i18n/routing";
 
 export const dynamic = "force-dynamic";
 
+interface HomeCause {
+  slug: string;
+  title: string;
+  goal_cents: number | null;
+  raised_cents: number;
+  donor_count: number;
+  cover_path: string | null;
+  ends_at: string | null;
+  beneficiary_summary?: string | null;
+}
+
 async function fetchLanding() {
   try {
     return await cachedPublic(["home"], async (supabase) => {
@@ -44,7 +55,7 @@ async function fetchLanding() {
         .limit(60),
       supabase
         .from("v_public_campaigns")
-        .select("slug, title, goal_cents, raised_cents, donor_count, cover_path, ends_at")
+        .select("slug, title, goal_cents, raised_cents, donor_count, cover_path, ends_at, beneficiary_summary")
         .order("starts_at", { ascending: false })
         .limit(6),
       supabase
@@ -75,7 +86,7 @@ async function fetchLanding() {
       ),
       gallery: (gallery.data ?? []) as { id: string; storage_path: string; caption: string | null; event_slug: string | null; campaign_slug: string | null }[],
       causes: withPledges(
-        (causes.data ?? []) as { slug: string; title: string; goal_cents: number | null; raised_cents: number; donor_count: number; cover_path: string | null; ends_at: string | null }[],
+        (causes.data ?? []) as HomeCause[],
         causePledges.data as PledgeRowBySlug[] | null,
       ),
       proposals: (proposals.data ?? []) as PublicProposal[],
@@ -92,7 +103,7 @@ async function fetchLanding() {
       events: [] as { slug: string; name: string; starts_at: string; kind: "race" | "challenge" | "social"; venue: string | null; campaign_slug: string | null; campaign_title: string | null; cover_path: string | null }[],
       board: [] as { slug: string; title: string; raised_cents: number; donor_count: number; photo_path: string | null }[],
       gallery: [] as { id: string; storage_path: string; caption: string | null; event_slug: string | null; campaign_slug: string | null }[],
-      causes: [] as { slug: string; title: string; goal_cents: number | null; raised_cents: number; donor_count: number; cover_path: string | null; ends_at: string | null }[],
+      causes: [] as HomeCause[],
       proposals: [],
       sponsors: [] as PublicSponsor[],
       sponsorYear: null,
@@ -137,72 +148,82 @@ export default async function HomePage({
   const pctOf = (raised: number, goal: number | null) => (goal && goal > 0 ? Math.min(100, Math.round((raised / goal) * 100)) : null);
   const cleanVenue = (venue: string | null) => (venue && !venue.includes("[[") ? venue : null);
 
-  // One slide per thing to act on: who we are, the next events, the open
-  // causes, the vote. Six at most, the intro first.
+  // One slide per thing to act on, six at most. This year's cause leads:
+  // what we are raising for now, its goal and how far along it is. Then the
+  // next events, who we are, any other open cause, the vote. With no cause
+  // open, who we are leads.
+  const causeSlide = (cause: HomeCause): HeroSlide => ({
+    id: `cause-${cause.slug}`,
+    chip: t("chipCause"),
+    eyebrow: t("causesHeading"),
+    title: cause.title,
+    // who it is for when the cause says so; the amounts are on the card below
+    text:
+      cause.beneficiary_summary?.trim() ||
+      (cause.goal_cents ? t("slideCauseText", { raised: money(cause.raised_cents), goal: money(cause.goal_cents) }) : t("slideCauseTextNoGoal", { raised: money(cause.raised_cents) })),
+    image: galleryImageUrl(cause.cover_path),
+    card: {
+      type: "progress",
+      raised: money(cause.raised_cents),
+      goalLine: cause.goal_cents ? tCampaigns("ofGoal", { goal: money(cause.goal_cents) }) : null,
+      pct: pctOf(cause.raised_cents, cause.goal_cents),
+      donors: String(cause.donor_count),
+    },
+    primary: { href: `/kampanje/${cause.slug}`, label: t("slideCauseCta") },
+    secondary: { href: `/dashboard/prikupljaj?cause=${cause.slug}`, label: t("ctaStartPage") },
+  });
+  const introSlide: HeroSlide = {
+    id: "intro",
+    chip: t("chipIntro"),
+    eyebrow: t("slideIntroEyebrow"),
+    title: t("title"),
+    text: t("sub"),
+    image: galleryImageUrl(homePhoto),
+    card: { type: "total" as const, value: money(receivedCents), label: t("proofReceived") },
+    primary: { href: "/podrzi", label: t("ctaDonate"), donate: true },
+    secondary: { href: "/dashboard/prikupljaj", label: t("ctaStartPage") },
+  };
+  const eventSlides = events.slice(0, 2).map((event): HeroSlide => {
+    const starts = new Date(event.starts_at);
+    return {
+      id: `event-${event.slug}`,
+      chip: `${t("chipEvent")} · ${kindLabel(event.kind)}`,
+      eyebrow: t("nextEvent"),
+      title: event.name,
+      text: `${dateFormat.format(starts)}${cleanVenue(event.venue) ? ` · ${cleanVenue(event.venue)}` : ""}`,
+      image: galleryImageUrl(event.cover_path),
+      card: {
+        type: "event",
+        startsAt: event.starts_at,
+        day: dayOf.format(starts),
+        month: monthOf.format(starts).replace(".", ""),
+        weekday: weekdayOf.format(starts),
+        venue: cleanVenue(event.venue),
+        kind: kindLabel(event.kind),
+      },
+      primary: { href: `/dogadjaji/${event.slug}`, label: eventCta(event.kind) },
+      secondary: event.campaign_slug ? { href: `/dashboard/prikupljaj?cause=${event.campaign_slug}`, label: tEvents("wayRaise") } : undefined,
+    };
+  });
+  const voteSlide: HeroSlide = {
+    id: "vote",
+    chip: t("chipVote"),
+    eyebrow: t("slideVoteEyebrow"),
+    title: t("proposalsHeading"),
+    text: proposals.length > 0 ? t("slideVoteText", { count: proposals.length }) : t("slideVoteTextEmpty"),
+    image: null,
+    card: { type: "list" as const, items: proposals.slice(0, 3).map((p) => ({ title: p.title, count: p.vote_count })), empty: t("slideVoteTextEmpty") },
+    primary: { href: "/kampanje?predlozi=1", label: t("proposalsCta") },
+    secondary: { href: "/kampanje#prijedlozi", label: t("proposalsVoteCta") },
+  };
+  const [leadCause, ...otherCauses] = openCauses;
   const slides: HeroSlide[] = [
-    {
-      id: "intro",
-      chip: t("chipIntro"),
-      eyebrow: t("slideIntroEyebrow"),
-      title: t("title"),
-      text: t("sub"),
-      image: galleryImageUrl(homePhoto),
-      card: { type: "total" as const, value: money(receivedCents), label: t("proofReceived") },
-      primary: { href: "/podrzi", label: t("ctaDonate"), donate: true },
-      secondary: { href: "/dashboard/prikupljaj", label: t("ctaStartPage") },
-    },
-    ...events.slice(0, 2).map((event): HeroSlide => {
-      const starts = new Date(event.starts_at);
-      return {
-        id: `event-${event.slug}`,
-        chip: `${t("chipEvent")} · ${kindLabel(event.kind)}`,
-        eyebrow: t("nextEvent"),
-        title: event.name,
-        text: `${dateFormat.format(starts)}${cleanVenue(event.venue) ? ` · ${cleanVenue(event.venue)}` : ""}`,
-        image: galleryImageUrl(event.cover_path),
-        card: {
-          type: "event",
-          startsAt: event.starts_at,
-          day: dayOf.format(starts),
-          month: monthOf.format(starts).replace(".", ""),
-          weekday: weekdayOf.format(starts),
-          venue: cleanVenue(event.venue),
-          kind: kindLabel(event.kind),
-        },
-        primary: { href: `/dogadjaji/${event.slug}`, label: eventCta(event.kind) },
-        secondary: event.campaign_slug ? { href: `/dashboard/prikupljaj?cause=${event.campaign_slug}`, label: tEvents("wayRaise") } : undefined,
-      };
-    }),
-    ...openCauses.slice(0, 2).map(
-      (cause): HeroSlide => ({
-        id: `cause-${cause.slug}`,
-        chip: t("chipCause"),
-        eyebrow: t("causesHeading"),
-        title: cause.title,
-        text: cause.goal_cents ? t("slideCauseText", { raised: money(cause.raised_cents), goal: money(cause.goal_cents) }) : t("slideCauseTextNoGoal", { raised: money(cause.raised_cents) }),
-        image: galleryImageUrl(cause.cover_path),
-        card: {
-          type: "progress",
-          raised: money(cause.raised_cents),
-          goalLine: cause.goal_cents ? tCampaigns("ofGoal", { goal: money(cause.goal_cents) }) : null,
-          pct: pctOf(cause.raised_cents, cause.goal_cents),
-          donors: String(cause.donor_count),
-        },
-        primary: { href: `/kampanje/${cause.slug}`, label: t("slideCauseCta") },
-        secondary: { href: `/dashboard/prikupljaj?cause=${cause.slug}`, label: t("ctaStartPage") },
-      }),
-    ),
-    {
-      id: "vote",
-      chip: t("chipVote"),
-      eyebrow: t("slideVoteEyebrow"),
-      title: t("proposalsHeading"),
-      text: proposals.length > 0 ? t("slideVoteText", { count: proposals.length }) : t("slideVoteTextEmpty"),
-      image: null,
-      card: { type: "list" as const, items: proposals.slice(0, 3).map((p) => ({ title: p.title, count: p.vote_count })), empty: t("slideVoteTextEmpty") },
-      primary: { href: "/kampanje?predlozi=1", label: t("proposalsCta") },
-      secondary: { href: "/kampanje#prijedlozi", label: t("proposalsVoteCta") },
-    },
+    ...(leadCause ? [causeSlide(leadCause)] : []),
+    ...(leadCause ? [] : [introSlide]),
+    ...eventSlides,
+    ...(leadCause ? [introSlide] : []),
+    ...otherCauses.slice(0, 1).map(causeSlide),
+    voteSlide,
   ].slice(0, 6);
 
   // Every section below the slides: full height, one clear header, room to breathe.
@@ -220,7 +241,7 @@ export default async function HomePage({
       const eventSlugs = new Set(groupEvents.map((event) => event.slug));
       return {
         key: slug || "no-cause",
-        cause: slug ? (causeBySlug.get(slug) ?? { slug, title: groupEvents[0]?.campaign_title ?? slug, goal_cents: null, raised_cents: 0, donor_count: 0, cover_path: null, ends_at: null }) : null,
+        cause: slug ? (causeBySlug.get(slug) ?? ({ slug, title: groupEvents[0]?.campaign_title ?? slug, goal_cents: null, raised_cents: 0, donor_count: 0, cover_path: null, ends_at: null } satisfies HomeCause)) : null,
         events: groupEvents,
         photos: gallery.filter((item) => (slug && item.campaign_slug === slug) || (item.event_slug != null && eventSlugs.has(item.event_slug))),
       };
