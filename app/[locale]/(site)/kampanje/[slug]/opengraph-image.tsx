@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 
 import { ogClient, photoCard, siteSharePhoto, OG_SIZE } from "@/lib/og-card";
 import { ogFonts } from "@/lib/og-fonts";
+import { siteOrigin } from "@/lib/site";
 import { galleryImageUrl } from "@/lib/storage";
 
 export const size = OG_SIZE;
@@ -30,6 +31,8 @@ export default async function OpengraphImage({ params }: { params: Promise<{ loc
       // the site's own card
     }
   }
-  const photo = galleryImageUrl(cause?.cover_path ?? null) ?? (await siteSharePhoto(supabase));
+  // A cover shipped with the site is a site path: the card needs the full address.
+  const cover = galleryImageUrl(cause?.cover_path ?? null);
+  const photo = (cover?.startsWith("/") ? `${siteOrigin()}${cover}` : cover) ?? (await siteSharePhoto(supabase));
   return new ImageResponse(photoCard({ photo, title: cause?.title ?? "Santamore" }), { ...size, fonts: await ogFonts() });
 }
