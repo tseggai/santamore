@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { saveLegalPack, translatePackTexts } from "@/app/[locale]/admin/(protected)/registracija/actions";
 import {
-  FORM_KEY, FOUNDER_IDS, LANG_LABELS, PACK_LANGS, docHash, docTexts, formFieldIds, i18nKey, incompleteFields, initialFields, isEmptyOptional, isIncomplete, isOptionalEmpty, sectionOfDoc,
+  FORM_KEY, FOUNDER_IDS, LANG_LABELS, PACK_LANGS, docHash, docTexts, formFieldIds, i18nKey, incompleteFields, initialFields, isEmptyOptional, isIncomplete, isOptionalEmpty, isSoftEmptyLine, sectionOfDoc,
   decorateDraft, draftOriginals, htmlText, isAlignedDraft, isMeTwin, isSourceLang, keepsPlaceholders, normalizeFieldState, resolveFields, sameEverywhere, sanitizeDraftHtml, segments, splitTopLevel, stripDraftMarks,
   type DocTexts, type FieldState, type LegalPack, type PackBlock, type PackLang, type SourceLang,
 } from "@/lib/legal-pack";
@@ -370,7 +370,7 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
   const savedLabel = savedAt ? new Date(savedAt).toLocaleString(locale === "me" ? "sr-Latn-ME" : locale, { dateStyle: "short", timeStyle: "short" }) : null;
   const formIds = useMemo(() => (form ? formFieldIds(form, lang) : []), [form, lang]);
   const founderOf = (id: string) => { const m = id.match(/^(f[2-5])_/); return m ? m[1] : null; };
-  const founderHasValue = (fid: string) => ["name", "jmb", "addr"].some((part) => (shown[`${fid}_${part}`]?.[lang] ?? "").trim() !== "");
+  const founderHasValue = (fid: string) => ["name", "jmb", "pass", "state", "addr"].some((part) => (shown[`${fid}_${part}`]?.[lang] ?? "").trim() !== "");
   /** The panel's blanks: an optional founder appears once named, or when added with the button. */
   const panelIds = useMemo(() => {
     const visible = formIds.filter((id) => { const fid = founderOf(id); return !fid || founderHasValue(fid) || revealed.includes(fid); });
@@ -811,12 +811,15 @@ function EditableText({ tag, className, html, placeholder, singleLine, onText }:
 function Template({ text, lang, pack, fields, onField, onLink, placeholderHint, staleHint, pickerLabel, pickerNone, founderLabel, labelOf }: BlockProps & { text: string }) {
   const parts = text.split(/(<br\s*\/?>|<\/?b>)/i);
   let bold = false;
-  const out: React.ReactNode[] = [];
+  // Line by line: a line whose blanks may all stay empty (a citizen's passport line) is dimmed on screen and left off the paper.
+  const lines: { br: boolean; text: string; nodes: React.ReactNode[] }[] = [{ br: false, text: "", nodes: [] }];
+  const out = { push: (node: React.ReactNode) => { lines[lines.length - 1].nodes.push(node); } };
   parts.forEach((part, i) => {
-    if (/^<br/i.test(part)) { out.push(<br key={i} />); return; }
+    if (/^<br/i.test(part)) { lines.push({ br: true, text: "", nodes: [] }); return; }
     if (/^<b>$/i.test(part)) { bold = true; return; }
     if (/^<\/b>$/i.test(part)) { bold = false; return; }
     if (!part) return;
+    lines[lines.length - 1].text += part;
     const nodes = segments(part).map((seg, j) => {
       if (seg.type === "text") return seg.text;
       if (seg.type === "sig") return <span key={j} className="lp-sigline" aria-hidden="true" />;
@@ -848,7 +851,16 @@ function Template({ text, lang, pack, fields, onField, onLink, placeholderHint, 
     });
     out.push(bold ? <b key={i}>{nodes}</b> : <span key={i}>{nodes}</span>);
   });
-  return <>{out}</>;
+  return (
+    <>
+      {lines.map((line, n) => (
+        <span key={n} className={isSoftEmptyLine(line.text, fields, pack.fields, lang) ? "lp-soft-empty" : undefined}>
+          {line.br ? <br /> : null}
+          {line.nodes}
+        </span>
+      ))}
+    </>
+  );
 }
 
 function Editable({ id, value, block, label, placeholder, stale, todo, onChange }: { id: string; value: string; block: boolean; label: string; placeholder: string; stale: string | null; todo: boolean; onChange: (v: string) => void }) {
@@ -960,6 +972,8 @@ const CSS = `
 .lp-pick:focus-visible { outline: 2px solid #0E3A46; outline-offset: 1px; }
 .lp-pick option { color: #000; }
 .lp-opt-empty { display: none; }
+.lp-soft-empty { opacity: .55; }
+.lp-soft-empty:focus-within { opacity: 1; }
 /* Text the additions brought in: pink on screen, the colour of everything we supplied (a blank has a tinted background as well), black on paper, typed into directly like a blank. */
 .lp-added { color: #B0246B; }
 .lp-added-text { outline: none; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
@@ -1023,6 +1037,7 @@ const CSS = `
   .lp-field.lp-todo.lp-block { display: block; min-height: 3.2em; }
   .lp-field:empty::before { content: ""; }
   .lp-opt-empty { display: none !important; }
+  .lp-soft-empty { display: none !important; }
   .lp-check { border: none; break-inside: avoid; }
   .lp-check input { -webkit-appearance: checkbox; }
   .lp-sigrow { break-inside: avoid; margin-top: 2rem; }

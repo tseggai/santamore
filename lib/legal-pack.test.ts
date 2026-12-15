@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import packJson from "@/content/legal-pack/pack.json";
-import { docTexts, incompleteFields, initialFields, isIncomplete, keepsPlaceholders, normalizeFieldState, resolveFields, sameEverywhere, sanitizeBlockText, splitTopLevel, packProblems, placeholderIds, sanitizeDraftHtml, savePackSchema, segments, type LegalPack } from "./legal-pack";
+import { docTexts, formFieldIds, incompleteFields, initialFields, isIncomplete, isSoftEmptyLine, keepsPlaceholders, normalizeFieldState, resolveFields, sameEverywhere, sanitizeBlockText, splitTopLevel, packProblems, placeholderIds, sanitizeDraftHtml, savePackSchema, segments, type LegalPack } from "./legal-pack";
 
 const pack = packJson as unknown as LegalPack;
 
@@ -149,6 +149,59 @@ describe("incomplete blanks", () => {
     expect(after).toContain("f2_addr");
     expect(after).not.toContain("f3_jmb");
   });
+
+  it("takes a foreign founder's passport in place of a JMB, and asks for the issuing country with it", () => {
+    const form = pack.forms.find((f) => f.id === "02")!;
+    const fields = initialFields(pack);
+    fields.f1_name = sameEverywhere("Ana Anić");
+    // A citizen: the passport blanks may stay empty, the JMB is still needed.
+    let missing = incompleteFields(form, "me", fields, pack.fields);
+    expect(missing).toContain("f1_jmb");
+    expect(missing).not.toContain("f1_pass");
+    expect(missing).not.toContain("f1_state");
+    // A passport number without its country: the country is needed, the JMB no longer is.
+    fields.f1_pass = sameEverywhere("X0000001");
+    missing = incompleteFields(form, "me", fields, pack.fields);
+    expect(missing).not.toContain("f1_jmb");
+    expect(missing).toContain("f1_state");
+    fields.f1_state = sameEverywhere("Italija");
+    missing = incompleteFields(form, "me", fields, pack.fields);
+    expect(missing).not.toContain("f1_state");
+    // The other way round: a country alone asks for the number.
+    fields.f2_name = sameEverywhere("Bo Bošković");
+    fields.f2_state = sameEverywhere("Italija");
+    expect(incompleteFields(form, "me", fields, pack.fields)).toContain("f2_pass");
+  });
+
+  it("leaves a line off the page when its blanks may all stay empty", () => {
+    const fields = initialFields(pack);
+    fields.f1_name = sameEverywhere("Ana Anić");
+    const passport = "broj pasoša {{f1_pass}}, država izdavaoca pasoša {{f1_state}}";
+    // A citizen: no passport line, the JMB line stays to be filled.
+    expect(isSoftEmptyLine(passport, fields, pack.fields, "me")).toBe(true);
+    expect(isSoftEmptyLine("JMB {{f1_jmb}}", fields, pack.fields, "me")).toBe(false);
+    // A foreign citizen: the passport line prints, the empty JMB line does not.
+    fields.f1_pass = sameEverywhere("X0000001");
+    expect(isSoftEmptyLine(passport, fields, pack.fields, "me")).toBe(false);
+    expect(isSoftEmptyLine("JMB {{f1_jmb}}", fields, pack.fields, "me")).toBe(true);
+    // A JMB that is filled in prints beside the passport.
+    fields.f1_jmb = sameEverywhere("0101990000000");
+    expect(isSoftEmptyLine("JMB {{f1_jmb}}", fields, pack.fields, "me")).toBe(false);
+    // Lines without blanks, and lines with any other blank, always print.
+    expect(isSoftEmptyLine("potpis {{sig}}", fields, pack.fields, "me")).toBe(false);
+    expect(isSoftEmptyLine("adresa {{f1_addr}}", fields, pack.fields, "me")).toBe(false);
+  });
+
+  it("has a passport line for every founder and for the authorised person, in both languages", () => {
+    const form = pack.forms.find((f) => f.id === "02")!;
+    const ids = formFieldIds(form, "me");
+    for (const who of ["f1", "f2", "f3", "f4", "f5", "rep"]) {
+      expect(ids).toContain(`${who}_pass`);
+      expect(ids).toContain(`${who}_state`);
+      expect(pack.fields[`${who}_pass`].soft).toBe(true);
+    }
+    expect(formFieldIds(form, "en")).toEqual(ids);
+  });
 });
 
 describe("resolveFields", () => {
@@ -161,6 +214,12 @@ describe("resolveFields", () => {
     expect(shown.rep_name.me).toBe("Ana Anić");
     expect(shown.rep_jmb.en).toBe("0101990000000");
     expect(shown.rep_addr.me).toBe(fields.f2_addr.me);
+    // A foreign founder's passport details follow as well.
+    fields.f2_pass = sameEverywhere("X0000002");
+    fields.f2_state = sameEverywhere("Italija");
+    const foreign = resolveFields(pack, fields);
+    expect(foreign.rep_pass.me).toBe("X0000002");
+    expect(foreign.rep_state.me).toBe("Italija");
     expect(shown.chair.me).toBe("[Ime i prezime]");
     expect(fields.rep_name.me).toBe("[Ime i prezime]");
   });

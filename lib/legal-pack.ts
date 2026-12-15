@@ -33,9 +33,11 @@ export interface PackField {
   block?: boolean;
   /** May stay empty (founders beyond the legal minimum): a list or signature row of only empty optional fields does not print. */
   optional?: boolean;
+  /** Printed only when filled (a foreign citizen's passport number and issuing country): a line of only empty soft blanks is left off the page. */
+  soft?: boolean;
   /** A person blank that may follow a founder: the id of its link field, and which founder part it mirrors. */
   link?: string;
-  part?: "name" | "jmb" | "addr";
+  part?: "name" | "jmb" | "pass" | "state" | "addr";
   /** A link field: holds "f1" to "f5" (which founder a person blank follows) or "". Never rendered. */
   isLink?: boolean;
   /** The section of the Complete panel the blank belongs to (a key of LegalPack.groups). */
@@ -199,7 +201,7 @@ export const FOUNDER_IDS = ["f1", "f2", "f3", "f4", "f5"] as const;
 
 /**
  * The values as shown: a person blank that follows a founder shows that
- * founder's name, JMB or address. The raw map (what is saved) is left as
+ * founder's name, JMB, passport details or address. The raw map (what is saved) is left as
  * it is; every render, print and completeness check uses this one.
  */
 export function resolveFields(pack: LegalPack, fields: Record<string, FieldState>): Record<string, FieldState> {
@@ -219,14 +221,36 @@ export function isIncomplete(value: string): boolean {
   return value.trim() === "" || /^\s*\[/.test(value);
 }
 
-/** An optional blank that may stay empty: an unnamed founder's parts. Once the founder is named, their JMB and address are needed. */
+/**
+ * A blank that may stay empty. An unnamed founder's parts: once the founder
+ * is named, their JMB and address are needed. A JMB, when the same person's
+ * passport number is in: a foreign citizen gives the passport number and the
+ * state that issued it instead (Law on NGOs, Art. 11). A passport number or
+ * issuing country, as long as the other is empty too: they go together.
+ */
 export function isOptionalEmpty(id: string, fields: Record<string, FieldState>, meta: Record<string, PackField>, lang: PackLang): boolean {
   const m = meta[id];
   const f = fields[id];
-  if (!m?.optional || !f || f[lang].trim() !== "") return false;
+  if (!m || !f) return false;
+  const jmb = id.match(/^(f[1-5]|rep)_jmb$/);
+  if (jmb && isIncomplete(f[lang]) && !isIncomplete(fields[`${jmb[1]}_pass`]?.[lang] ?? "")) return true;
+  if (!m.optional || f[lang].trim() !== "") return false;
   const group = id.match(/^(f[1-5])_(jmb|addr)$/);
   if (group && (fields[`${group[1]}_name`]?.[lang] ?? "").trim() !== "") return false;
+  const passport = id.match(/^(f[1-5]|rep)_(pass|state)$/);
+  if (passport && (fields[`${passport[1]}_${passport[2] === "pass" ? "state" : "pass"}`]?.[lang] ?? "").trim() !== "") return false;
   return true;
+}
+
+/**
+ * A line of a template (the text between two line breaks) that is left off
+ * the printed page: every blank on it is empty and may stay so, and is
+ * either a soft blank (the passport line of a citizen) or a JMB replaced by
+ * a passport. A line without blanks always prints.
+ */
+export function isSoftEmptyLine(line: string, fields: Record<string, FieldState>, meta: Record<string, PackField>, lang: PackLang): boolean {
+  const ids = placeholderIds(line);
+  return ids.length > 0 && ids.every((id) => (meta[id]?.soft || /_jmb$/.test(id)) && isIncomplete(fields[id]?.[lang] ?? "") && isOptionalEmpty(id, fields, meta, lang));
 }
 
 /** Every blank a form uses, in document order. */
