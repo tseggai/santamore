@@ -48,7 +48,8 @@ export default async function AdminCampaignsPage({
       ...campaign,
       raised_cents: raised.get(campaign.id) ?? 0,
       events: eventCount.get(campaign.id) ?? 0,
-      gallery: ((galleryRows ?? []) as GalleryAdminItem[]).filter((item) => item.campaign_id === campaign.id),
+      // Read newest first so a row cap drops the oldest; shown in the order visitors see.
+      gallery: ((galleryRows ?? []) as GalleryAdminItem[]).filter((item) => item.campaign_id === campaign.id).reverse(),
     }),
   );
 

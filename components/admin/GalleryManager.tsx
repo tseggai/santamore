@@ -1,17 +1,33 @@
 "use client";
 
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type Announcements,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useId, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
 
 import {
   addGalleryItems,
   deleteGalleryItem,
+  reorderGalleryItems,
   setGalleryPublished,
 } from "@/app/[locale]/admin/(protected)/sadrzaj/actions";
 import { SidePanel } from "@/components/console/SidePanel";
 import { useDialog } from "@/components/console/useDialog";
+import { moveGroup, moveToEdge, rangeBetween } from "@/lib/gallery-order";
 import { downscaleToJpeg } from "@/lib/images";
 import { galleryImageUrl } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/client";
@@ -37,11 +53,146 @@ type State = "idle" | "busy" | "error";
 const inputClass =
   "mt-1 w-full rounded-lg border-[1.5px] border-line bg-paper px-3 py-2.5 text-[15px] outline-none focus:border-sea";
 
+const selectionButton =
+  "rounded-lg bg-paper px-3 py-1.5 text-[14px] font-semibold transition-colors hover:bg-mist-2 disabled:opacity-50";
+
+function subscribeReducedMotion(notify: () => void) {
+  const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+}
+
+/** Tiles slide out of the way of a dragged photo, unless the visitor asked for less motion. */
+function useReducedMotion() {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false,
+  );
+}
+
+/**
+ * One photo in the grid. The picture is the drag handle (mouse, long press
+ * or keyboard); the tick in its corner selects it, and a selection travels
+ * together when any photo in it is dragged.
+ */
+function GalleryTile({
+  item,
+  position,
+  total,
+  sortable,
+  selected,
+  travelling,
+  busy,
+  reducedMotion,
+  onSelect,
+  onToggle,
+  onRemove,
+}: {
+  item: GalleryAdminItem;
+  position: number;
+  total: number;
+  sortable: boolean;
+  selected: boolean;
+  /** Part of the selection being dragged, but not the photo under the pointer. */
+  travelling: boolean;
+  busy: boolean;
+  reducedMotion: boolean;
+  onSelect: (id: string, range: boolean) => void;
+  onToggle: (item: GalleryAdminItem) => void;
+  onRemove: (item: GalleryAdminItem) => void;
+}) {
+  const t = useTranslations("admin");
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: item.id,
+    disabled: !sortable,
+    transition: reducedMotion ? null : undefined,
+    attributes: { roleDescription: t("galleryDragRole") },
+  });
+  const src = galleryImageUrl(item.storage_path);
+  const handle = sortable ? { ...attributes, ...listeners, "aria-label": t("galleryDragHandle", { position, total }) } : {};
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={`relative overflow-hidden rounded-lg bg-paper ${selected ? "ring-2 ring-sea" : ""} ${
+        isDragging ? "opacity-30" : travelling ? "opacity-50" : ""
+      }`}
+    >
+      <div
+        {...handle}
+        // A long press lifts the photo; it must not also open the browser's image menu.
+        onContextMenu={(event) => {
+          if (sortable && (event.nativeEvent as PointerEvent).pointerType === "touch") event.preventDefault();
+        }}
+        className={
+          sortable
+            ? "block cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-sea"
+            : "block"
+        }
+      >
+        {src ? (
+          <Image
+            src={src}
+            alt={item.caption ?? ""}
+            width={400}
+            height={300}
+            draggable={false}
+            className="aspect-[4/3] w-full bg-mist object-cover"
+          />
+        ) : (
+          <div className="aspect-[4/3] w-full bg-mist-2" />
+        )}
+      </div>
+      {sortable ? (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={selected}
+          aria-label={t("gallerySelectPhoto", { position })}
+          onClick={(event) => onSelect(item.id, event.shiftKey)}
+          className={`absolute left-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg text-[18px] font-bold leading-none transition-colors ${
+            selected ? "bg-sea text-paper" : "bg-paper/90 text-transparent hover:text-black/40"
+          }`}
+        >
+          ✓
+        </button>
+      ) : null}
+      <div className="px-3 py-2 text-[13px]">
+        <p className="truncate text-black/70">{item.caption || "—"}</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onToggle(item)}
+            className={`rounded-lg px-2.5 py-1 font-semibold transition-colors disabled:opacity-50 ${
+              item.is_published ? "bg-mist hover:bg-mist-2" : "bg-sea text-paper hover:bg-sea-2"
+            }`}
+          >
+            {item.is_published ? t("galleryUnpublish") : t("galleryPublish")}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onRemove(item)}
+            className="rounded-lg bg-mist px-2.5 py-1 font-semibold text-red-dark transition-colors hover:bg-mist-2 disabled:opacity-50"
+          >
+            {t("galleryDelete")}
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
 /**
  * Photos of one event or cause (or the loose ones on the Content screen):
- * batch upload (downscaled client-side) plus publish/take-down. Deleting
- * removes the file too — consent withdrawal must be total. Inline inside a
- * form panel, or behind an "Add photos" button that opens its own panel.
+ * batch upload (downscaled client-side), publish/take-down and their order.
+ * The grid shows the order visitors see; drag a photo to move it, or tick
+ * several and drag one to move them together. Deleting removes the file
+ * too — consent withdrawal must be total. Inline inside a form panel, or
+ * behind an "Add photos" button that opens its own panel.
  */
 export function GalleryManager({
   items,
@@ -60,6 +211,32 @@ export function GalleryManager({
   const [state, setState] = useState<State>("idle");
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [open, setOpen] = useState(inline);
+  const dndId = useId();
+  const reducedMotion = useReducedMotion();
+  const [picked, setPicked] = useState<string[]>([]);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(0);
+  const [orderError, setOrderError] = useState(false);
+  // A dropped order shows at once and holds until the server's own order arrives.
+  const [pending, setPending] = useState<{ from: string; ids: string[] } | null>(null);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    // A long press lifts a photo; a plain swipe still scrolls the panel.
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const serverIds = items.map((item) => item.id);
+  const serverKey = serverIds.join(",");
+  const held = pending && (saving > 0 || pending.from === serverKey) ? pending.ids.filter((id) => byId.has(id)) : null;
+  const orderIds = held ? [...held, ...serverIds.filter((id) => !held.includes(id))] : serverIds;
+  const ordered = orderIds.map((id) => byId.get(id) as GalleryAdminItem);
+  const selected = picked.filter((id) => byId.has(id));
+  const sortable = items.length > 1;
+  const activeItem = activeId ? byId.get(activeId) : undefined;
+  const dragCount = activeId && selected.includes(activeId) ? selected.length : 1;
 
   const onFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const files = [...(event.target.files ?? [])];
@@ -123,6 +300,51 @@ export function GalleryManager({
     await deleteGalleryItem({ itemId: item.id }).catch(() => ({ ok: false }));
     setRowBusy(null);
     router.refresh();
+  };
+
+  const saveOrder = async (next: string[]) => {
+    if (next.length === orderIds.length && next.every((id, index) => id === orderIds[index])) return;
+    setPending({ from: serverKey, ids: next });
+    setOrderError(false);
+    setSaving((count) => count + 1);
+    const result = await reorderGalleryItems({
+      eventId: scope.eventId ?? null,
+      campaignId: scope.campaignId ?? null,
+      ids: next,
+    }).catch(() => ({ ok: false }));
+    setSaving((count) => count - 1);
+    if (!result.ok) {
+      setPending(null);
+      setOrderError(true);
+    }
+    router.refresh();
+  };
+
+  const onDragEnd = (event: DragEndEvent) => {
+    const active = String(event.active.id);
+    setActiveId(null);
+    if (!event.over) return;
+    const moving = selected.includes(active) ? selected : [active];
+    void saveOrder(moveGroup(orderIds, moving, active, String(event.over.id)));
+  };
+
+  const select = (id: string, range: boolean) => {
+    if (range && anchor && anchor !== id && byId.has(anchor)) {
+      const run = rangeBetween(orderIds, anchor, id);
+      setPicked([...new Set([...selected, ...run])]);
+    } else {
+      setPicked(selected.includes(id) ? selected.filter((other) => other !== id) : [...selected, id]);
+    }
+    setAnchor(id);
+  };
+
+  const place = (id: string | number) => orderIds.indexOf(String(id)) + 1;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => t("galleryDragPicked", { position: place(active.id), total: orderIds.length }),
+    onDragOver: ({ over }) => (over ? t("galleryDragOver", { position: place(over.id), total: orderIds.length }) : undefined),
+    onDragEnd: ({ over }) =>
+      over ? t("galleryDragDropped", { position: place(over.id), total: orderIds.length }) : t("galleryDragCancelled"),
+    onDragCancel: () => t("galleryDragCancelled"),
   };
 
   const form = (
@@ -195,47 +417,89 @@ export function GalleryManager({
       )}
 
       {items.length > 0 ? (
-        <ul className={`mt-4 grid grid-cols-2 gap-3 ${inline ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
-          {items.map((item) => {
-            const src = galleryImageUrl(item.storage_path);
-            return (
-              <li key={item.id} className="overflow-hidden rounded-lg bg-paper">
-                {src ? (
-                  <Image
-                    src={src}
-                    alt={item.caption ?? ""}
-                    width={400}
-                    height={300}
-                    className="aspect-[4/3] w-full bg-mist object-cover"
+        <div className="mt-4">
+          {sortable ? (
+            <div className="sticky top-0 z-10 -mx-1 flex min-h-11 flex-wrap items-center gap-2 bg-mist px-1 py-2 text-[14px]">
+              {selected.length > 0 ? (
+                <>
+                  <span className="font-mono font-bold">{t("gallerySelectedCount", { count: selected.length })}</span>
+                  <button type="button" onClick={() => void saveOrder(moveToEdge(orderIds, selected, "start"))} className={selectionButton}>
+                    {t("galleryMoveStart")}
+                  </button>
+                  <button type="button" onClick={() => void saveOrder(moveToEdge(orderIds, selected, "end"))} className={selectionButton}>
+                    {t("galleryMoveEnd")}
+                  </button>
+                  <button type="button" onClick={() => setPicked([])} className={selectionButton}>
+                    {t("galleryClearSelection")}
+                  </button>
+                </>
+              ) : (
+                <p className="text-black/60">{t("galleryOrderHint")}</p>
+              )}
+              <span role="status" className="text-black/60">
+                {saving > 0 ? t("galleryOrderSaving") : ""}
+              </span>
+            </div>
+          ) : null}
+          {orderError ? (
+            <p role="alert" className="mb-2 text-[14px] font-semibold text-red-dark">
+              {t("actionError")}
+            </p>
+          ) : null}
+          <DndContext
+            id={dndId}
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            accessibility={{ announcements, screenReaderInstructions: { draggable: t("galleryDragInstructions") } }}
+            onDragStart={(event) => setActiveId(String(event.active.id))}
+            onDragCancel={() => setActiveId(null)}
+            onDragEnd={onDragEnd}
+          >
+            <SortableContext items={orderIds} strategy={rectSortingStrategy}>
+              <ul className={`grid grid-cols-2 gap-3 ${inline ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}>
+                {ordered.map((item, index) => (
+                  <GalleryTile
+                    key={item.id}
+                    item={item}
+                    position={index + 1}
+                    total={ordered.length}
+                    sortable={sortable}
+                    selected={selected.includes(item.id)}
+                    travelling={dragCount > 1 && item.id !== activeId && selected.includes(item.id)}
+                    busy={rowBusy === item.id}
+                    reducedMotion={reducedMotion}
+                    onSelect={select}
+                    onToggle={toggle}
+                    onRemove={remove}
                   />
-                ) : null}
-                <div className="px-3 py-2 text-[13px]">
-                  <p className="truncate text-black/70">{item.caption || "—"}</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      disabled={rowBusy === item.id}
-                      onClick={() => toggle(item)}
-                      className={`rounded-lg px-2.5 py-1 font-semibold transition-colors disabled:opacity-50 ${
-                        item.is_published ? "bg-mist hover:bg-mist-2" : "bg-sea text-paper hover:bg-sea-2"
-                      }`}
-                    >
-                      {item.is_published ? t("galleryUnpublish") : t("galleryPublish")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={rowBusy === item.id}
-                      onClick={() => remove(item)}
-                      className="rounded-lg bg-mist px-2.5 py-1 font-semibold text-red-dark transition-colors hover:bg-mist-2 disabled:opacity-50"
-                    >
-                      {t("galleryDelete")}
-                    </button>
-                  </div>
+                ))}
+              </ul>
+            </SortableContext>
+            <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
+              {activeItem ? (
+                <div className="relative cursor-grabbing overflow-hidden rounded-lg ring-2 ring-sea">
+                  {galleryImageUrl(activeItem.storage_path) ? (
+                    <Image
+                      src={galleryImageUrl(activeItem.storage_path) as string}
+                      alt=""
+                      width={400}
+                      height={300}
+                      draggable={false}
+                      className="aspect-[4/3] w-full bg-mist object-cover"
+                    />
+                  ) : (
+                    <div className="aspect-[4/3] w-full bg-mist-2" />
+                  )}
+                  {dragCount > 1 ? (
+                    <span className="absolute right-2 top-2 flex h-8 min-w-8 items-center justify-center rounded-lg bg-sea px-2 font-mono text-[15px] font-bold text-paper">
+                      {dragCount}
+                    </span>
+                  ) : null}
                 </div>
-              </li>
-            );
-          })}
-        </ul>
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+        </div>
       ) : inline ? (
         <p className="mt-3 text-[14px] text-black/60">{t("galleryEmptyScoped")}</p>
       ) : null}

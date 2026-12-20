@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { reassignSortOrders } from "@/lib/gallery-order";
 import { slugify } from "@/lib/slug";
 import { createClient } from "@/lib/supabase/server";
 import { routing } from "@/i18n/routing";
@@ -146,6 +147,60 @@ export async function setGalleryPublished(input: unknown): Promise<ActionResult>
     .select("id")
     .single();
   if (error) return { ok: false };
+
+  revalidateGallery();
+  return { ok: true };
+}
+
+const galleryOrderSchema = z
+  .object({
+    eventId: z.string().uuid().nullable(),
+    campaignId: z.string().uuid().nullable().optional(),
+    ids: z.array(z.string().uuid()).min(2).max(2000),
+  })
+  .refine((data) => new Set(data.ids).size === data.ids.length);
+
+/**
+ * Put the photos of one event or cause in the given order. They change
+ * places among themselves only: every photo named must belong to the scope,
+ * and a photo the list does not name keeps its place.
+ */
+export async function reorderGalleryItems(input: unknown): Promise<ActionResult> {
+  const parsed = galleryOrderSchema.safeParse(input);
+  if (!parsed.success) return { ok: false };
+  const { eventId, campaignId, ids } = parsed.data;
+
+  const supabase = await createClient();
+  let scoped = supabase.from("gallery_items").select("id, sort_order");
+  if (eventId) scoped = scoped.eq("event_id", eventId);
+  else if (campaignId) scoped = scoped.eq("campaign_id", campaignId);
+  else scoped = scoped.is("event_id", null).is("campaign_id", null);
+  const { data: rows, error: readError } = await scoped.limit(5000);
+  if (readError || !rows) return { ok: false };
+
+  const inScope = new Set(rows.map((row) => row.id));
+  if (!ids.every((id) => inScope.has(id))) return { ok: false, detail: "stale" };
+
+  const { data: maxRow } = await supabase
+    .from("gallery_items")
+    .select("sort_order")
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const changes = reassignSortOrders(rows, ids, (maxRow?.sort_order ?? 0) + 1);
+
+  // One row per write: an upsert could bring back a photo deleted meanwhile.
+  for (let start = 0; start < changes.length; start += 25) {
+    const results = await Promise.all(
+      changes.slice(start, start + 25).map((change) =>
+        supabase.from("gallery_items").update({ sort_order: change.sort_order }).eq("id", change.id),
+      ),
+    );
+    if (results.some((result) => result.error)) {
+      revalidateGallery();
+      return { ok: false };
+    }
+  }
 
   revalidateGallery();
   return { ok: true };

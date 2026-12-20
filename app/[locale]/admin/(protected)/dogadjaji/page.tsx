@@ -135,7 +135,8 @@ export default async function AdminEventsPage({
       pagesDraft: pagesFor(linked, event.campaign_id).drafts,
       teams: linked.teams.filter((tm) => tm.event_id === event.id).length,
       offers: offersByEvent.get(event.id) ?? [],
-      gallery: ((galleryRows ?? []) as GalleryAdminItem[]).filter((item) => item.event_id === event.id),
+      // Read newest first so a row cap drops the oldest; shown in the order visitors see.
+      gallery: ((galleryRows ?? []) as GalleryAdminItem[]).filter((item) => item.event_id === event.id).reverse(),
     }),
   );
   const dateLabels = Object.fromEntries(
