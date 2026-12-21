@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 export interface GalleryImage {
   id: string;
@@ -22,11 +22,17 @@ export interface GalleryLabels {
   counter: string; // "{current} / {total}" pre-formatted pattern with {current}/{total}
 }
 
+const overlayButton =
+  "flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-[26px] leading-none text-paper transition-colors hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper";
+
 /**
- * Filterable grid + hand-built lightbox (brief §12: keyboard, swipe, lazy,
- * captions/credits — no library). The dialog traps focus on itself, arrows
- * and swipe navigate, Esc closes, and motion is instant so
- * prefers-reduced-motion has nothing to reduce.
+ * Filterable grid + hand-built photo viewer (brief §12: keyboard, swipe,
+ * lazy — no library). The viewer is the whole screen and nothing but the
+ * photo: the count, close and the two arrows sit on it. The photos are one
+ * strip the finger scrolls sideways, a photo at a time, as in a phone's
+ * own photo app; the browser does the following and the settling, so it
+ * stays smooth. A pull down, Esc or a click beside the photo closes it;
+ * the arrow keys step. With prefers-reduced-motion a step is a cut.
  */
 export function GalleryGrid({
   images,
@@ -38,8 +44,9 @@ export function GalleryGrid({
   const [filter, setFilter] = useState<string>("all");
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
-  const touchStartX = useRef<number | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   // One filter chip per event (ordered by year desc), plus "all".
   const filters = useMemo(() => {
@@ -66,16 +73,14 @@ export function GalleryGrid({
     lastTriggerRef.current?.focus();
   }, []);
 
-  const step = useCallback(
-    (delta: number) => {
-      setOpenIndex((current) =>
-        current === null
-          ? current
-          : (current + delta + visible.length) % visible.length,
-      );
-    },
-    [visible.length],
-  );
+  /** Slide to a neighbour; the strip's own scrolling moves the photo and reports where it settled. */
+  const step = useCallback((delta: number) => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const target = Math.round(strip.scrollLeft / strip.clientWidth) + delta;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    strip.scrollTo({ left: target * strip.clientWidth, behavior: reduced ? "auto" : "smooth" });
+  }, []);
 
   // Keyboard: Esc closes, arrows navigate. Bound only while open.
   useEffect(() => {
@@ -93,6 +98,21 @@ export function GalleryGrid({
       document.body.style.overflow = "";
     };
   }, [openIndex === null, close, step]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Open on the photo that was tapped, and stay on it when the screen turns.
+  const shown = useRef(0);
+  shown.current = openIndex ?? 0;
+  useLayoutEffect(() => {
+    if (openIndex === null) return;
+    const strip = stripRef.current;
+    if (!strip) return;
+    const align = () => {
+      strip.scrollLeft = shown.current * strip.clientWidth;
+    };
+    align();
+    window.addEventListener("resize", align);
+    return () => window.removeEventListener("resize", align);
+  }, [openIndex === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = openIndex === null ? null : visible[openIndex];
 
@@ -146,85 +166,107 @@ export function GalleryGrid({
         ))}
       </ul>
 
-      {current ? (
+      {current && openIndex !== null ? (
         <div
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={current.caption ?? current.eventName ?? undefined}
           tabIndex={-1}
-          className="fixed inset-0 z-50 flex flex-col bg-ink/95 outline-none"
-          onClick={close}
-          onTouchStart={(event) => {
-            touchStartX.current = event.touches[0]?.clientX ?? null;
-          }}
-          onTouchEnd={(event) => {
-            const start = touchStartX.current;
-            touchStartX.current = null;
-            const end = event.changedTouches[0]?.clientX;
-            if (start === null || end === undefined) return;
-            if (Math.abs(end - start) > 48) step(end < start ? 1 : -1);
-          }}
+          className="fixed inset-0 z-50 bg-black outline-none"
         >
-          <div className="flex items-center justify-between px-4 py-3">
-            <span className="font-mono text-[13px] tabular-nums text-paper/70">
-              {labels.counter
-                .replace("{current}", String((openIndex ?? 0) + 1))
-                .replace("{total}", String(visible.length))}
-            </span>
-            <button
-              type="button"
-              onClick={close}
-              aria-label={labels.close}
-              className="rounded-lg px-3 py-1.5 text-xl leading-none text-paper hover:bg-paper/10"
-            >
-              ×
-            </button>
+          <div
+            ref={stripRef}
+            className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            onScroll={(event) => {
+              const strip = event.currentTarget;
+              if (strip.clientWidth === 0) return;
+              const index = Math.min(visible.length - 1, Math.max(0, Math.round(strip.scrollLeft / strip.clientWidth)));
+              if (index !== openIndex) setOpenIndex(index);
+            }}
+            onTouchStart={(event) => {
+              const touch = event.touches.length === 1 ? event.touches[0] : null;
+              touchStart.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+            }}
+            onTouchEnd={(event) => {
+              const start = touchStart.current;
+              touchStart.current = null;
+              const end = event.changedTouches[0];
+              if (!start || !end) return;
+              const down = end.clientY - start.y;
+              // A pull down puts the photo away, as it does in a phone's photo app.
+              if (down > 90 && down > Math.abs(end.clientX - start.x) * 2) close();
+            }}
+          >
+            {visible.map((image, index) => (
+              <div
+                key={image.id}
+                className="flex h-full w-full shrink-0 snap-center snap-always items-center justify-center"
+                // A click beside the photo closes the viewer; one on the photo does not.
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) close();
+                }}
+              >
+                {/* only the photo on screen and its two neighbours are loaded */}
+                {Math.abs(index - openIndex) <= 1 ? (
+                  <Image
+                    src={image.src}
+                    alt={image.caption ?? ""}
+                    width={1600}
+                    height={1200}
+                    sizes="100vw"
+                    priority={index === openIndex}
+                    loading={index === openIndex ? undefined : "eager"}
+                    draggable={false}
+                    className="h-auto max-h-full w-auto max-w-full select-none"
+                  />
+                ) : null}
+              </div>
+            ))}
           </div>
 
-          <div
-            className="relative flex-1"
-            onClick={(event) => event.stopPropagation()}
+          {/* on the photo: where we are, the way out, and a step either way */}
+          <span
+            aria-live="polite"
+            className="pointer-events-none absolute left-3 top-[max(0.75rem,env(safe-area-inset-top))] rounded-full bg-black/45 px-3 py-1.5 font-mono text-[14px] tabular-nums text-paper"
           >
-            <Image
-              src={current.src}
-              alt={current.caption ?? ""}
-              fill
-              sizes="100vw"
-              className="object-contain"
-              priority
-            />
-          </div>
-
-          <div
-            className="flex items-center justify-between gap-4 px-4 py-4"
-            onClick={(event) => event.stopPropagation()}
+            {labels.counter
+              .replace("{current}", String(openIndex + 1))
+              .replace("{total}", String(visible.length))}
+          </span>
+          <button
+            type="button"
+            onClick={close}
+            aria-label={labels.close}
+            className={`${overlayButton} absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))]`}
           >
+            ×
+          </button>
+          {openIndex > 0 ? (
             <button
               type="button"
               onClick={() => step(-1)}
               aria-label={labels.prev}
-              className="rounded-lg px-3 py-2 text-xl leading-none text-paper hover:bg-paper/10"
+              className={`${overlayButton} absolute left-2 top-1/2 -translate-y-1/2`}
             >
               ‹
             </button>
-            <div className="min-w-0 text-center text-[14px] leading-relaxed text-paper/85">
-              {current.caption ? <p>{current.caption}</p> : null}
-              <p className="text-[12.5px] text-paper/55">
-                {[current.eventName, current.credit ? `${labels.credit} ${current.credit}` : null]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
+          ) : null}
+          {openIndex < visible.length - 1 ? (
             <button
               type="button"
               onClick={() => step(1)}
               aria-label={labels.next}
-              className="rounded-lg px-3 py-2 text-xl leading-none text-paper hover:bg-paper/10"
+              className={`${overlayButton} absolute right-2 top-1/2 -translate-y-1/2`}
             >
               ›
             </button>
-          </div>
+          ) : null}
+          {current.credit ? (
+            <p className="pointer-events-none absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 rounded-full bg-black/45 px-3 py-1.5 text-[14px] text-paper">
+              {labels.credit} {current.credit}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>
