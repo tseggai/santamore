@@ -146,6 +146,9 @@ export function EventPageView({
     setTab(next);
     // The address follows the tab, so a shared link opens on the same one.
     window.history.replaceState(null, "", next === "photos" ? "#photos" : window.location.pathname + window.location.search);
+    // The tabs go to the top, right under the header, so what was chosen starts at the top of the screen.
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("photos")?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
   };
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
@@ -287,7 +290,7 @@ export function EventPageView({
       </div>
     ) : null}
     {hasPhotos ? (
-      <div id="photos" className={`scroll-mt-24 border-b-[0.5px] border-line ${preview ? "pointer-events-none select-none" : ""}`}>
+      <div id="photos" className={`scroll-mt-[var(--site-header,0px)] border-b-[0.5px] border-line sm:scroll-mt-[var(--site-header-sm,0px)] ${preview ? "pointer-events-none select-none" : ""}`}>
         <div role="tablist" aria-label={event.name} onKeyDown={onTabKey} className="mx-auto flex max-w-3xl gap-7 px-5">
           {(["details", "photos"] as const).map((key) => (
             <button
