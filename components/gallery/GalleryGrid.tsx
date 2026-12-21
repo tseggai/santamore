@@ -26,6 +26,21 @@ const overlayButton =
   "flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-[26px] leading-none text-paper transition-colors hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper";
 
 /**
+ * The picture is fitted whole inside its box, so the box is larger than the
+ * picture: was this point on the bars beside it, not on the picture itself?
+ */
+function besidePhoto(img: HTMLImageElement | null, x: number, y: number) {
+  if (!img || !img.naturalWidth || !img.naturalHeight) return true;
+  const box = img.getBoundingClientRect();
+  const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+  const width = img.naturalWidth * scale;
+  const height = img.naturalHeight * scale;
+  const left = box.left + (box.width - width) / 2;
+  const top = box.top + (box.height - height) / 2;
+  return x < left || x > left + width || y < top || y > top + height;
+}
+
+/**
  * Filterable grid + hand-built photo viewer (brief §12: keyboard, swipe,
  * lazy — no library). The viewer is the whole screen and nothing but the
  * photo: the count, close and the two arrows sit on it. The photos are one
@@ -201,24 +216,24 @@ export function GalleryGrid({
             {visible.map((image, index) => (
               <div
                 key={image.id}
-                className="flex h-full w-full shrink-0 snap-center snap-always items-center justify-center"
+                className="relative h-full w-full shrink-0 snap-center snap-always"
                 // A click beside the photo closes the viewer; one on the photo does not.
                 onClick={(event) => {
-                  if (event.target === event.currentTarget) close();
+                  if (besidePhoto(event.currentTarget.querySelector("img"), event.clientX, event.clientY)) close();
                 }}
               >
                 {/* only the photo on screen and its two neighbours are loaded */}
                 {Math.abs(index - openIndex) <= 1 ? (
+                  // As large as the screen takes it whole: a landscape photo edge to edge, a portrait one as tall or as wide as fits.
                   <Image
                     src={image.src}
                     alt={image.caption ?? ""}
-                    width={1600}
-                    height={1200}
+                    fill
                     sizes="100vw"
                     priority={index === openIndex}
                     loading={index === openIndex ? undefined : "eager"}
                     draggable={false}
-                    className="h-auto max-h-full w-auto max-w-full select-none"
+                    className="select-none object-contain"
                   />
                 ) : null}
               </div>
