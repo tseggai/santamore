@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { staffMessageHtml } from "@/lib/email/staff-message";
+import { pledgeDraft, pledgePaymentUrl } from "@/lib/pledge-message";
 import { eventPhotosUrl, fillMessage, paymentState, photosDraft, reminderDraft, shownAmountCents } from "@/lib/registrations";
 
 describe("registrations", () => {
@@ -42,6 +43,24 @@ describe("registrations", () => {
     const url = eventPhotosUrl("https://www.santamore.me", "en", "charity-ball");
     expect(url).toBe("https://www.santamore.me/en/dogadjaji/charity-ball#photos");
     expect(fillMessage(draft.body, { name: "Ana", event: "Charity Ball", photos: url })).toContain("\n\nhttps://www.santamore.me/en/dogadjaji/charity-ball#photos\n\n");
+  });
+
+  it("asks for an open pledge, with the link and the reference left for each person", () => {
+    const without = pledgeDraft("en", null);
+    expect(without.subject).toBe("Your pledge to {page}");
+    for (const field of ["{name}", "{amount}", "{page}", "{link}", "{reference}"]) expect(without.body).toContain(field);
+    expect(without.body).toContain("or more");
+    expect(without.body).not.toContain("IBAN");
+    const withBank = pledgeDraft("me", { name: "Santamore NVU", iban: "ME25 5050 0001 2345 6789 51" });
+    expect(withBank.body).toContain("IBAN ME25 5050 0001 2345 6789 51");
+    expect(withBank.body).not.toContain("{iban}");
+    expect(pledgeDraft("ru", null).body).toContain("{link}");
+  });
+
+  it("sends a pledger to the page they pledged on until there is a payment page", () => {
+    expect(pledgePaymentUrl("https://www.santamore.me", "en", { fundraiserSlug: "jana", campaignSlug: "santamore-26" })).toBe("https://www.santamore.me/en/f/jana");
+    expect(pledgePaymentUrl("https://www.santamore.me", "me", { fundraiserSlug: null, campaignSlug: "santamore-26" })).toBe("https://www.santamore.me/me/kampanje/santamore-26");
+    expect(pledgePaymentUrl("https://www.santamore.me", "ru", { fundraiserSlug: null, campaignSlug: null })).toBe("https://www.santamore.me/ru");
   });
 
   it("fills only the fields it is given", () => {
