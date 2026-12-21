@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { MessageComposer, type ComposerTemplate } from "@/components/admin/MessageComposer";
 import { cancelRegistration, cancelRegistrations, messageRegistrants, sendEntryCodes, setBibNumber, setCheckedIn } from "@/app/[locale]/admin/(protected)/prijave/actions";
 import { Chip, DataTable, bulkButton, iconButton, type Column } from "@/components/console/DataTable";
 import { SidePanel } from "@/components/console/SidePanel";
@@ -12,7 +13,7 @@ import { MailIcon } from "@/components/Icons";
 import { arrivedCount, entryPath, entryState, type EntryPerson } from "@/lib/entry";
 import { EVENT_TIME_ZONE } from "@/lib/events";
 import { formatCents } from "@/lib/money";
-import { MESSAGE_BODY_MAX, MESSAGE_RECIPIENTS_MAX, MESSAGE_SUBJECT_MAX, PAYMENT_STATES, paymentState, shownAmountCents, type PaymentState, type RegistrationStatus } from "@/lib/registrations";
+import { PAYMENT_STATES, paymentState, shownAmountCents, type PaymentState, type RegistrationStatus } from "@/lib/registrations";
 import { Link } from "@/i18n/navigation";
 import { htmlLang, type Locale } from "@/i18n/routing";
 
@@ -73,14 +74,15 @@ export function RegistrationsManager({
   rows,
   events,
   initialEventId,
-  draft,
+  templates,
 }: {
   rows: RegistrationListRow[];
   events: RegistrationEvent[];
   /** Open on one event's list, e.g. from the events screen. */
   initialEventId: string | null;
   /** The message the composer opens with. */
-  draft: { subject: string; body: string };
+  /** The messages staff can start from: the contribution reminder, the photos. */
+  templates: ComposerTemplate[];
 }) {
   const t = useTranslations("admin");
   const locale = useLocale() as Locale;
@@ -119,6 +121,7 @@ export function RegistrationsManager({
 
   const open = rows.find((row) => row.id === openId) ?? null;
   const canMessage = (row: RegistrationListRow) => Boolean(row.email) && row.status !== "cancelled";
+  const reachable = (recipients ?? []).filter((id) => rows.some((row) => row.id === id && canMessage(row))).length;
 
   const changeScope = (next: Scope) => {
     setScope(next);
@@ -297,10 +300,13 @@ export function RegistrationsManager({
 
       <SidePanel open={recipients !== null} title={t("regMessageTitle", { count: recipients?.length ?? 0 })} onClose={() => setRecipients(null)}>
         {recipients ? (
-          <MessageForm
-            ids={recipients}
-            reachable={recipients.filter((id) => rows.some((row) => row.id === id && canMessage(row))).length}
-            draft={draft}
+          <MessageComposer
+            total={recipients.length}
+            reachable={reachable}
+            who={`${t("regMessageWho", { count: reachable })}${reachable < recipients.length ? ` ${t("regMessageLeftOut", { count: recipients.length - reachable })}` : ""}`}
+            templates={templates}
+            hint={t("regMessageHint")}
+            send={(message) => messageRegistrants({ ids: recipients, ...message, locale })}
             onDone={() => router.refresh()}
             onClose={() => setRecipients(null)}
           />
@@ -477,70 +483,6 @@ function RegistrantDetail({
         ) : null}
       </div>
       {state === "error" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("actionError")}</p> : null}
-    </div>
-  );
-}
-
-/** The message, ready to change: one email to each person, their own details filled in. */
-function MessageForm({ ids, reachable, draft, onDone, onClose }: { ids: string[]; reachable: number; draft: { subject: string; body: string }; onDone: () => void; onClose: () => void }) {
-  const t = useTranslations("admin");
-  const locale = useLocale() as Locale;
-  const [subject, setSubject] = useState(draft.subject);
-  const [body, setBody] = useState(draft.body);
-  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
-  const [result, setResult] = useState<{ sent: number; skipped: number } | null>(null);
-  const tooMany = ids.length > MESSAGE_RECIPIENTS_MAX;
-
-  const send = async () => {
-    setState("busy");
-    const outcome = await messageRegistrants({ ids, subject, body, locale }).catch(() => null);
-    if (!outcome || !outcome.ok) {
-      setState("failed");
-      return;
-    }
-    setState("idle");
-    setResult({ sent: outcome.sent, skipped: outcome.skipped });
-    onDone();
-  };
-
-  if (result) {
-    return (
-      <div className="space-y-4">
-        <p role="status" className="rounded-lg bg-mist px-4 py-3 text-[15.5px]">
-          <span className="font-bold">{t("regMessageDone", { sent: result.sent })}</span>
-          {result.skipped > 0 ? <span className="block text-[14.5px] text-black/65">{t("regMessageSkipped", { skipped: result.skipped })}</span> : null}
-        </p>
-        <button type="button" onClick={onClose} className="inline-flex h-12 items-center rounded-lg bg-ink px-5 text-[15.5px] font-bold text-paper">{t("panelClose")}</button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      <p className="text-[14.5px] leading-relaxed text-black/65">
-        {t("regMessageWho", { count: reachable })}
-        {reachable < ids.length ? ` ${t("regMessageLeftOut", { count: ids.length - reachable })}` : ""}
-      </p>
-      <div>
-        <label htmlFor="regMsgSubject" className="text-[14px] font-semibold">{t("regMessageSubject")}</label>
-        <input id="regMsgSubject" type="text" value={subject} maxLength={MESSAGE_SUBJECT_MAX} onChange={(e) => setSubject(e.target.value)} className={field} />
-      </div>
-      <div>
-        <label htmlFor="regMsgBody" className="text-[14px] font-semibold">{t("regMessageBody")}</label>
-        <textarea id="regMsgBody" rows={12} value={body} maxLength={MESSAGE_BODY_MAX} onChange={(e) => setBody(e.target.value)} aria-describedby="regMsgHint" className={`${field} leading-relaxed`} />
-        <p id="regMsgHint" className="mt-1 text-[14px] leading-relaxed text-black/60">{t("regMessageHint")}</p>
-      </div>
-      {tooMany ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("regMessageTooMany", { max: MESSAGE_RECIPIENTS_MAX })}</p> : null}
-      {state === "failed" ? <p role="alert" className="text-[14px] font-semibold text-red-dark">{t("regMessageFailed")}</p> : null}
-      <button
-        type="button"
-        disabled={state === "busy" || reachable === 0 || tooMany || !subject.trim() || !body.trim()}
-        onClick={() => void send()}
-        className="inline-flex h-12 items-center gap-2 rounded-lg bg-red px-6 text-[15.5px] font-bold text-paper transition-colors hover:bg-red-dark disabled:opacity-40"
-      >
-        <MailIcon />
-        {state === "busy" ? t("regMessageSending") : t("regMessageSend", { count: reachable })}
-      </button>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { RegistrationsManager, type RegistrationEvent, type RegistrationListRow 
 import { formatIbanForDisplay } from "@/lib/epc-qr";
 import { eventEnded } from "@/lib/events";
 import { getOrgBankDetails, hasBankDetails } from "@/lib/org";
-import { reminderDraft, type RegistrationStatus } from "@/lib/registrations";
+import { photosDraft, reminderDraft, type RegistrationStatus } from "@/lib/registrations";
 import { createClient } from "@/lib/supabase/server";
 import type { Locale } from "@/i18n/routing";
 
@@ -98,7 +98,11 @@ export default async function AdminRegistrationsPage({ params, searchParams }: {
     }));
 
   const bank = getOrgBankDetails();
-  const draft = reminderDraft(locale as Locale, hasBankDetails(bank) ? { name: bank.name, iban: formatIbanForDisplay(bank.iban) } : null);
+  const tAdmin = await getTranslations("admin");
+  const templates = [
+    { key: "reminder", label: tAdmin("regTemplateReminder"), ...reminderDraft(locale as Locale, hasBankDetails(bank) ? { name: bank.name, iban: formatIbanForDisplay(bank.iban) } : null) },
+    { key: "photos", label: tAdmin("regTemplatePhotos"), ...photosDraft(locale as Locale) },
+  ];
 
   // A list that failed to load must never read as "nobody registered".
   if (registrationsError) {
@@ -113,7 +117,7 @@ export default async function AdminRegistrationsPage({ params, searchParams }: {
 
   return (
     <div className="py-8">
-      <RegistrationsManager rows={rows} events={events} initialEventId={events.some((event) => event.id === eventParam) ? (eventParam ?? null) : null} draft={draft} />
+      <RegistrationsManager rows={rows} events={events} initialEventId={events.some((event) => event.id === eventParam) ? (eventParam ?? null) : null} templates={templates} />
     </div>
   );
 }
