@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { DonateButton } from "@/components/donate/DonateButton";
 import { donateFromPath } from "@/lib/donate/path";
+import { useHeroClaimed } from "@/lib/hero-header";
 import { isPledgeMode } from "@/lib/org";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import { MobileMenu } from "@/components/MobileMenu";
@@ -36,14 +37,18 @@ const ABOUT_ITEMS = [
 ] as const;
 
 /**
- * Sticky site header. On the landing page it starts transparent over the
- * hero, white logo and links, and turns to the paper version once the
- * page scrolls; everywhere else it is the paper version from the start.
+ * Sticky site header. On the landing page, and on an event page that leads
+ * with its cover, it starts transparent over the picture, white logo and
+ * links, and turns to the paper version once the page scrolls; everywhere
+ * else it is the paper version from the start.
  */
 export default function Header({ notice = null }: { notice?: string | null }) {
   const t = useTranslations();
   const pathname = usePathname();
-  const overHero = pathname === "/";
+  // An event's own page says whether it has a cover to be clear over (lib/hero-header).
+  const eventPage = /^\/dogadjaji\/[^/]+$/.test(pathname);
+  const coverUnder = useHeroClaimed(eventPage);
+  const overHero = pathname === "/" || (eventPage && coverUnder);
   // On a fundraiser's page the header gives to that page, not to the cause at large.
   const giveTo = donateFromPath(pathname);
   // An event page has one thing to do: reserve a place. A second red button in the header reads as the way in.

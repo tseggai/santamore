@@ -2317,6 +2317,7 @@
     "registrationOpens": "Registration opens {date}.",
     "registrationClosed": "Registration is closed.",
     "challengeBoard": "Challenge standings",
+    "tabDetails": "Details",
     "moneyBoardLink": "Fundraising leaderboard",
     "termsLink": "Event terms",
     "signInTitle": "Sign in to register",
