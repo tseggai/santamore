@@ -2,11 +2,14 @@ import { getTranslations } from "next-intl/server";
 
 import { ConfirmCashButton } from "@/components/admin/ConfirmCashButton";
 import { PledgeActions, RestorePledgeButton, type PledgeDestination } from "@/components/admin/PledgeActions";
+import { PledgeMessenger } from "@/components/admin/PledgeMessenger";
 import { PledgeInstructionsCard } from "@/components/admin/PledgeInstructionsCard";
 import { DonationActions } from "@/components/admin/DonationActions";
 import { ReconciliationTool } from "@/components/admin/ReconciliationTool";
+import { formatIbanForDisplay } from "@/lib/epc-qr";
 import { formatCents, parseEurosToCents } from "@/lib/money";
 import { getOrgBankDetails, hasBankDetails } from "@/lib/org";
+import { pledgeDraft } from "@/lib/pledge-message";
 import { PAYMENT_REFERENCE_PATTERN } from "@/lib/references";
 import { createClient } from "@/lib/supabase/server";
 import type { PendingTarget } from "@/lib/reconcile";
@@ -198,6 +201,7 @@ export default async function AdminDonationsPage({
     }),
   ];
 
+  const bank = getOrgBankDetails();
   const money = (cents: number) => formatCents(cents, locale as Locale);
   const day = (iso: string | null) => (iso ? iso.slice(0, 10) : "—");
 
@@ -289,7 +293,7 @@ export default async function AdminDonationsPage({
 
   return (
     <div className="py-8">
-      <PledgeInstructionsCard waiting={pledgesWaiting ?? 0} bankReady={hasBankDetails(getOrgBankDetails())} />
+      <PledgeInstructionsCard waiting={pledgesWaiting ?? 0} bankReady={hasBankDetails(bank)} />
       <h2 className="text-[18px] font-bold">{t("donationsTitle")}</h2>
 
       {/* search across every status — refunds and receipt re-sends live here */}
@@ -320,7 +324,16 @@ export default async function AdminDonationsPage({
         )
       ) : null}
 
-      <h2 className="mt-8 text-[16px] font-bold">{t("pendingHeading")}</h2>
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[16px] font-bold">{t("pendingHeading")}</h2>
+        {/* an ask to the people whose pledge is still open (a transfer promised, not cash in hand) */}
+        <PledgeMessenger
+          pledges={pending
+            .filter((row) => row.rail === "sepa")
+            .map((row) => ({ id: row.id, name: row.donor_name, email: row.donor_email, amountCents: row.amount_cents, page: (row.fundraiser ?? row.campaign)?.title ?? "—" }))}
+          draft={pledgeDraft(locale as Locale, hasBankDetails(bank) ? { name: bank.name, iban: formatIbanForDisplay(bank.iban) } : null)}
+        />
+      </div>
       {pending.length === 0 ? (
         <p className="mt-2 text-[14.5px] text-black/60">{t("noPending")}</p>
       ) : (

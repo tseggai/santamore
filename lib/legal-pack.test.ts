@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import packJson from "@/content/legal-pack/pack.json";
-import { docTexts, formFieldIds, incompleteFields, initialFields, isIncomplete, isSoftEmptyLine, keepsPlaceholders, normalizeFieldState, resolveFields, sameEverywhere, sanitizeBlockText, splitTopLevel, packProblems, placeholderIds, sanitizeDraftHtml, savePackSchema, segments, type LegalPack } from "./legal-pack";
+import { docTexts, formFieldIds, incompleteFields, initialFields, isIncomplete, isSoftEmptyLine, keepsPlaceholders, normalizeFieldState, resolveFields, sameEverywhere, sanitizeBlockText, splitTopLevel, packProblems, placeholderIds, sanitizeDraftHtml, savePackSchema, segments, bulletItems, type LegalPack } from "./legal-pack";
 
 const pack = packJson as unknown as LegalPack;
 
@@ -269,5 +269,26 @@ describe("draft marks", () => {
     expect(edited).toContain('<p class="en">The deadline is <span class="todo">');
     expect(stripDraftMarks(edited)).toBe(shipped.replace("Rok je [[PLACEHOLDER: broj]] dana.", "Rok je 30 dana."));
     expect(stripDraftMarks(decorateDraft(decorated, originals))).toBe(shipped);
+  });
+
+  it("sets the statute's bulleted lines as a list, on the template and on an edited copy of it", () => {
+    const statute = pack.forms.find((f) => f.id === "04a")!;
+    const marks = bulletItems(statute.blocks);
+    expect(marks.filter(Boolean).length).toBeGreaterThanOrEqual(40);
+    // every list follows the line that introduces it, and that line is not part of the list
+    statute.blocks.forEach((block, i) => {
+      if (!marks[i] || marks[i - 1]) return;
+      const lead = statute.blocks[i - 1];
+      expect(lead.type === "p" && lead.me.trim().endsWith(":")).toBe(true);
+    });
+    const powers = statute.blocks.findIndex((b) => b.type === "p" && b.me.startsWith("Ovlašćenje Skupštine"));
+    expect(marks[powers]).toBe(false);
+    expect(marks[powers + 1]).toBe(true);
+    // a copy saved before the template knew about lists has the same blocks without the marks
+    const saved = statute.blocks.map((b) => (b.type === "p" ? { type: b.type, me: `${b.me} (edited)`, en: b.en } : b)) as typeof statute.blocks;
+    expect(bulletItems(saved).some(Boolean)).toBe(false);
+    expect(bulletItems(saved, statute.blocks)).toEqual(marks);
+    // a copy of another length cannot be matched place for place, and is left alone
+    expect(bulletItems(saved.slice(1), statute.blocks).some(Boolean)).toBe(false);
   });
 });

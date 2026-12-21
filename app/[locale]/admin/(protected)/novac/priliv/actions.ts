@@ -6,10 +6,15 @@ import { z } from "zod";
 import { buildInstructionsEmail } from "@/lib/email/donation";
 import { sendReceiptFor } from "@/lib/email/receipt";
 import { sendEmail } from "@/lib/email/send";
+import { staffMessageHtml } from "@/lib/email/staff-message";
 import { getOrgBankDetails, hasBankDetails } from "@/lib/org";
-import { MAX_CENTS } from "@/lib/money";
+import { MAX_CENTS, formatCents } from "@/lib/money";
+import { pledgePaymentUrl } from "@/lib/pledge-message";
 import { revalidatePublic } from "@/lib/public-data";
 import { PAYMENT_REFERENCE_PATTERN } from "@/lib/references";
+import { MESSAGE_BODY_MAX, MESSAGE_RECIPIENTS_MAX, MESSAGE_SUBJECT_MAX, fillMessage } from "@/lib/registrations";
+import { isStaffRole } from "@/lib/roles";
+import { siteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
 
 // All queries here run with the ADMIN'S OWN session (cookie client): the
@@ -364,4 +369,80 @@ export async function sendPledgeInstructions(): Promise<SendInstructionsResult> 
   }
   revalidatePath("/[locale]/admin/novac/priliv", "page");
   return { ok: true, sent, failed };
+}
+
+const pledgeMessageSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(MESSAGE_RECIPIENTS_MAX),
+  subject: z.string().trim().min(1).max(MESSAGE_SUBJECT_MAX),
+  body: z.string().trim().min(1).max(MESSAGE_BODY_MAX),
+  locale: z.enum(["me", "en", "ru"]),
+});
+
+export interface PledgeMessageResult {
+  ok: boolean;
+  /** How many were sent, and how many were left out (no longer open, no address, or the send failed). */
+  sent: number;
+  skipped: number;
+}
+
+/**
+ * Staff write to people whose pledge is still open: an ask to make the
+ * gift they promised, or more. One email per pledge, with {name},
+ * {amount}, {page} and {reference} filled in from that pledge, and {link}
+ * with where to give (lib/pledge-message). A pledge that has since been
+ * matched or withdrawn, or has no address, is left out.
+ *
+ * This sends from our address, so it checks the role itself and does not
+ * lean on row-level security alone.
+ */
+export async function messagePledgers(input: unknown): Promise<PledgeMessageResult> {
+  const none = { ok: false, sent: 0, skipped: 0 };
+  const parsed = pledgeMessageSchema.safeParse(input);
+  if (!parsed.success) return none;
+  const { ids, subject, body, locale } = parsed.data;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return none;
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (!isStaffRole(profile?.role)) return none;
+
+  const { data: rows, error } = await supabase
+    .from("donations")
+    .select("id, amount_cents, donor_name, donor_email, campaign:campaigns(title, payment_reference, slug), fundraiser:fundraisers(title, payment_reference, slug)")
+    .in("id", ids)
+    .eq("rail", "sepa")
+    .eq("status", "pending");
+  if (error || !rows) return none;
+
+  type Page = { title: string; payment_reference: string; slug: string };
+  const one = (value: Page | Page[] | null): Page | null => (Array.isArray(value) ? (value[0] ?? null) : value);
+  const origin = siteOrigin();
+  let sent = 0;
+  for (const row of rows) {
+    const to = (row.donor_email as string | null)?.trim();
+    const fundraiser = one(row.fundraiser as Page | Page[] | null);
+    const campaign = one(row.campaign as Page | Page[] | null);
+    // A pledge to a fundraiser's page also records its cause: the page, and the reference the donor quotes, are the fundraiser's.
+    const page = fundraiser ?? campaign;
+    if (!to || !page) continue;
+    const values = {
+      name: (row.donor_name as string | null)?.trim() || "",
+      amount: formatCents(Number(row.amount_cents ?? 0), locale, { trimWholeCents: true }),
+      page: page.title,
+      reference: page.payment_reference ?? "",
+      link: pledgePaymentUrl(origin, locale, { fundraiserSlug: fundraiser?.slug ?? null, campaignSlug: campaign?.slug ?? null }),
+    };
+    const text = fillMessage(body, values);
+    try {
+      await sendEmail({ to, subject: fillMessage(subject, values), text, html: staffMessageHtml(text) });
+      sent += 1;
+    } catch (cause) {
+      console.error("[pledges] message failed:", cause instanceof Error ? cause.message : cause);
+    }
+  }
+
+  return { ok: sent > 0, sent, skipped: ids.length - sent };
 }

@@ -7,8 +7,7 @@ import { saveLegalPack, translatePackTexts } from "@/app/[locale]/admin/(protect
 import {
   FORM_KEY, FOUNDER_IDS, LANG_LABELS, PACK_LANGS, docHash, docTexts, formFieldIds, i18nKey, incompleteFields, initialFields, isEmptyOptional, isIncomplete, isOptionalEmpty, isSoftEmptyLine, sectionOfDoc,
   decorateDraft, draftOriginals, htmlText, isAlignedDraft, isMeTwin, isSourceLang, keepsPlaceholders, normalizeFieldState, resolveFields, sameEverywhere, sanitizeDraftHtml, segments, splitTopLevel, stripDraftMarks,
-  type DocTexts, type FieldState, type LegalPack, type PackBlock, type PackLang, type SourceLang,
-} from "@/lib/legal-pack";
+  type DocTexts, type FieldState, type LegalPack, type PackBlock, type PackLang, type SourceLang, bulletItems } from "@/lib/legal-pack";
 import type { Locale } from "@/i18n/routing";
 
 /*
@@ -173,6 +172,8 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
   const template = pack.forms.find((f) => f.id === doc) ?? null;
   /** The form on screen: the template, or the team's edited text of it. */
   const form = useMemo(() => (template && overrides[template.id] ? { ...template, blocks: overrides[template.id] } : template), [template, overrides]);
+  // Which blocks are lines of a bulleted list: the template says; an edited copy saved before it did takes them from the template.
+  const formItems = useMemo(() => (form ? bulletItems(form.blocks, template?.blocks) : []), [form, template]);
   const draft = doc.startsWith("draft:") ? pack.drafts.find((d) => `draft:${d.id}` === doc) ?? null : null;
   const guide = doc === "guide" ? pack.guide ?? null : null;
   const isDirty = Object.keys(dirty).length > 0;
@@ -533,7 +534,7 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
                 </p>
               ) : null}
               {form.blocks.map((block, i) => (
-                <Block key={i} block={block} index={i} docKey={docKey} tx={tx} {...blockProps} />
+                <Block key={i} block={block} index={i} item={formItems[i] ?? false} docKey={docKey} tx={tx} {...blockProps} />
               ))}
             </>
           ) : draft ? (
@@ -657,7 +658,7 @@ interface BlockProps {
   emptyHint: string;
 }
 
-function Block(props: BlockProps & { block: PackBlock; index: number; docKey: string; tx: (docKey: string, path: string, source: string) => string }) {
+function Block(props: BlockProps & { block: PackBlock; index: number; /** A line of a bulleted list: set with a dash and a hanging indent. */ item: boolean; docKey: string; tx: (docKey: string, path: string, source: string) => string }) {
   const { block, index: i, docKey, tx, src, checks, onCheck } = props;
   const text = (path: string, source: string) => tx(docKey, path, source);
   // A Montenegrin-only block (a merged article's later paragraphs) has nothing to show on the English side.
@@ -673,7 +674,7 @@ function Block(props: BlockProps & { block: PackBlock; index: number; docKey: st
         </ol>
       );
     }
-    const cls = block.type === "h" ? "lp-h" : block.type === "h2" ? "lp-h2" : block.type === "h3" ? "lp-h3" : "lp-p";
+    const cls = block.type === "h" ? "lp-h" : block.type === "h2" ? "lp-h2" : block.type === "h3" ? "lp-h3" : props.item ? "lp-p lp-item" : "lp-p";
     return <EditableText key={props.lang} tag={block.type === "p" ? "p" : block.type === "h" ? "h3" : block.type === "h2" ? "h4" : "h5"} className={`${cls}${added} lp-added-text`} html={html(block[src])} placeholder={props.emptyHint} singleLine={block.type !== "p"} onText={(text) => props.onBlockText(i, text)} />;
   }
   switch (block.type) {
@@ -684,7 +685,7 @@ function Block(props: BlockProps & { block: PackBlock; index: number; docKey: st
     case "h3":
       return <h5 className={`lp-h3${added}`}>{text(`b${i}`, block[src] || block.me)}</h5>;
     case "p":
-      return <p className={`lp-p${added}`}><Template text={text(`b${i}`, block[src] || block.me)} {...props} /></p>;
+      return <p className={`lp-p${props.item ? " lp-item" : ""}${added}`}><Template text={text(`b${i}`, block[src] || block.me)} {...props} /></p>;
     case "list":
       return (
         <ol className={`lp-list${added}`}>
@@ -942,15 +943,19 @@ const CSS = `
 .lp-pgtop, .lp-pgbot { display: none; }
 .lp-head { border-bottom: 0.5px solid rgba(0,0,0,.25); padding-bottom: 1.25rem; margin-bottom: 1.75rem; }
 .lp-file { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 12px; letter-spacing: .04em; color: rgba(0,0,0,.5); }
-.lp-title { font-family: var(--font-display); font-size: 22px; letter-spacing: .02em; margin-top: .25rem; }
+/* Titles are set in the text face: the display face has no Č, Ć or Đ, and a title borrowing them from another face prints with mismatched letters. */
+.lp-title { font-weight: 800; font-size: 21px; line-height: 1.25; margin-top: .25rem; }
 .lp-subtitle { color: rgba(0,0,0,.6); font-size: 14px; margin-top: .25rem; }
 .lp-note { margin-top: 1rem; padding: .7rem .9rem; background: #F6F3EE; border-radius: 8px; font-size: 13.5px; color: rgba(0,0,0,.7); }
-.lp-h { text-align: center; font-family: var(--font-display); font-size: 20px; margin: 2rem 0 1rem; }
+.lp-h { text-align: center; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; font-size: 17px; line-height: 1.3; margin: 2rem 0 1rem; }
 .lp-h2 { text-align: center; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; font-size: 14px; margin: 1.75rem 0 .6rem; }
 .lp-h3 { text-align: center; font-weight: 700; font-size: 15px; margin: 1.4rem 0 .4rem; }
 .lp-p { margin: .5rem 0; white-space: pre-wrap; }
-.lp-list { list-style: decimal; padding-left: 1.5rem; margin: .5rem 0; }
-.lp-list li { margin: .5rem 0; white-space: pre-wrap; }
+/* Lists stand in from the margin: the number or the dash at 1.3rem, the text at 2.6rem, and a line that wraps stays under the text. */
+.lp-list { list-style: decimal; padding-left: 2.6rem; margin: .5rem 0; }
+.lp-list li { margin: .5rem 0; padding-left: .2rem; white-space: pre-wrap; }
+.lp-p.lp-item { position: relative; margin: .3rem 0 .3rem 1.3rem; padding-left: 1.3rem; }
+.lp-p.lp-item::before { content: "–"; position: absolute; left: 0; }
 .lp-check { display: flex; gap: .75rem; align-items: flex-start; padding: .7rem 0; border-bottom: 0.5px solid rgba(0,0,0,.12); }
 .lp-check input:checked + span { color: rgba(0,0,0,.5); text-decoration: line-through; text-decoration-color: rgba(0,0,0,.35); }
 .lp-sigrow { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.25rem 2rem; margin: 2rem 0 .75rem; }
@@ -992,7 +997,9 @@ const CSS = `
 .lp-prose h3 { font-weight: 700; font-size: 15px; margin: 1.25rem 0 .4rem; }
 .lp-prose p { margin: .55rem 0; }
 .lp-prose p.en { color: rgba(0,0,0,.6); }
-.lp-prose ul, .lp-prose ol { padding-left: 1.5rem; margin: .4rem 0; }
+.lp-prose ul, .lp-prose ol { padding-left: 2.6rem; margin: .4rem 0; }
+.lp-prose li { padding-left: .2rem; margin: .25rem 0; }
+.lp-prose li > ul, .lp-prose li > ol { padding-left: 1.6rem; }
 .lp-prose ul { list-style: disc; } .lp-prose ol { list-style: decimal; }
 .lp-prose code { font-size: 13px; background: #F1F5F6; padding: 0 .25em; border-radius: 3px; }
 .lp-prose .tablewrap { overflow-x: auto; margin: .6rem 0; }
@@ -1007,7 +1014,7 @@ const CSS = `
 @media (prefers-reduced-motion: no-preference) { .lp-field { transition: background-color .15s; } }
 @media print {
   /* Page margin boxes carry the running head and the page number; a browser that draws them prints no header or footer of its own (Chrome 131, Safari 18.2 and later). */
-  @page { size: A4; margin: 18mm; @top-right { font: 9pt sans-serif; color: rgba(0,0,0,.55); vertical-align: bottom; padding-bottom: 4mm; } @bottom-center { content: counter(page) " / " counter(pages); font: 9pt sans-serif; color: rgba(0,0,0,.55); vertical-align: top; padding-top: 4mm; } }
+  @page { size: A4; margin: 22mm 25mm 24mm; @top-right { font: 9pt sans-serif; color: rgba(0,0,0,.55); vertical-align: bottom; padding-bottom: 4mm; } @bottom-center { content: counter(page) " / " counter(pages); font: 9pt sans-serif; color: rgba(0,0,0,.55); vertical-align: top; padding-top: 4mm; } }
   @page :first { @top-right { content: none; } }
   html, body { margin: 0; padding: 0; background: #fff; }
   body * { visibility: hidden; }
@@ -1024,13 +1031,14 @@ const CSS = `
   .lp-file { display: none; }
   .lp-head { padding-bottom: 4mm; margin-bottom: 6mm; }
   .lp-note, .lp-screen { display: none !important; }
-  /* A completed blank reads in the same face as the rest, a shade lighter to tell it apart. */
-  .lp-field, .lp-field.lp-block { color: rgba(0,0,0,.7); background: none; box-shadow: none; padding: 0; margin: 0; transition: none; font-weight: 500; }
+  /* A completed blank is black and a step heavier than the text around it (600: between the text and a heading), so what was filled in stands out. */
+  .lp-field, .lp-field.lp-block { color: #000; background: none; box-shadow: none; padding: 0; margin: 0; transition: none; font-weight: 600; }
   .lp-field.lp-block { display: none; }
   .lp-field.lp-block.lp-todo { display: block; }
-  .lp-print-block { display: block; color: rgba(0,0,0,.7); margin: .25rem 0; }
+  .lp-print-block { display: block; color: #000; font-weight: 600; margin: .25rem 0; }
   .lp-line { display: block; white-space: pre-wrap; }
-  .lp-line-num { padding-left: 1.6em; text-indent: -1.6em; }
+  /* A numbered or dashed line of a completed block stands in like any other list, and wraps under its own text. */
+  .lp-line-num { margin-left: 1.3rem; padding-left: 1.3rem; text-indent: -1.3rem; }
   /* A blank still to be completed prints as a line to write on, never as its placeholder. */
   .lp-field.lp-todo { display: inline-block; position: relative; min-width: 12rem; color: transparent; background: none; text-decoration: none; vertical-align: baseline; }
   .lp-field.lp-todo::after { content: ""; position: absolute; left: 0; right: 0; bottom: .15em; border-bottom: 1px solid #000; }
@@ -1042,6 +1050,8 @@ const CSS = `
   .lp-check input { -webkit-appearance: checkbox; }
   .lp-sigrow { break-inside: avoid; margin-top: 2rem; }
   .lp-h, .lp-h2, .lp-h3 { break-after: avoid; }
+  .lp-p, .lp-list li, .lp-prose p, .lp-prose li { orphans: 3; widows: 3; }
+  .lp-p.lp-item, .lp-list li, .lp-prose li, .lp-line { break-inside: avoid; }
   .lp-added { color: #000; }
   .lp-added-text { background: none; box-shadow: none; }
   .lp-prose p.en, .lp-prose h2, .lp-prose h3 { color: #000; }

@@ -48,8 +48,9 @@ export type PackBlock =
   /**
    * meOnly: the text exists in Montenegrin only (the English side of a merged article is a summary on its first paragraph).
    * added: the block came from the statute additions or was typed in by the team; shown in red on screen.
+   * item: a paragraph that is one line of a bulleted list in the Ministry's template; set with a dash and a hanging indent.
    */
-  | { type: "p" | "h" | "h2" | "h3"; me: string; en: string; meOnly?: boolean; added?: boolean }
+  | { type: "p" | "h" | "h2" | "h3"; me: string; en: string; meOnly?: boolean; added?: boolean; item?: boolean }
   | { type: "list"; me: string[]; en: string[]; meOnly?: boolean; added?: boolean }
   | { type: "check"; id: string; me: string; en: string }
   | { type: "sigrow"; items: { me: string; en: string; lbl: Bilingual }[] };
@@ -363,7 +364,7 @@ export function savePackSchema(pack: LegalPack) {
   const fieldState = z.object({ me: text, en: text, ru: text, tr: text, stale: z.array(z.enum(PACK_LANGS)).max(4) });
   const bilingual = z.object({ me: text, en: text });
   const block = z.union([
-    z.object({ type: z.enum(["p", "h", "h2", "h3"]), me: text, en: text, meOnly: z.boolean().optional(), added: z.boolean().optional() }),
+    z.object({ type: z.enum(["p", "h", "h2", "h3"]), me: text, en: text, meOnly: z.boolean().optional(), added: z.boolean().optional(), item: z.boolean().optional() }),
     z.object({ type: z.literal("list"), me: z.array(text).max(200), en: z.array(text).max(200), meOnly: z.boolean().optional(), added: z.boolean().optional() }),
     z.object({ type: z.literal("check"), id: z.string().regex(/^s\d_\d{1,3}$/).refine((id) => checkIds.has(id)), me: text, en: text }),
     z.object({ type: z.literal("sigrow"), items: z.array(z.object({ me: text, en: text, lbl: bilingual })).max(20) }),
@@ -515,6 +516,23 @@ export function keepsPlaceholders(source: string, translated: string): boolean {
   const a = placeholderIds(source).sort().join(",");
   const b = placeholderIds(translated).sort().join(",");
   return a === b && (source.match(/\{\{sig\}\}/g) ?? []).length === (translated.match(/\{\{sig\}\}/g) ?? []).length;
+}
+
+/**
+ * Which of a form's blocks are lines of a bulleted list. The template says
+ * so on each block. A form whose text the team has edited is a saved copy
+ * of the blocks, and a copy saved before the template knew about lists
+ * carries no marks: it has the template's blocks one for one, so it takes
+ * the marks from the block in the same place.
+ */
+export function bulletItems(blocks: PackBlock[], template?: PackBlock[]): boolean[] {
+  const aligned = template && template !== blocks && template.length === blocks.length;
+  return blocks.map((block, i) => {
+    if (block.type !== "p") return false;
+    if (block.item) return true;
+    const from = aligned ? template[i] : undefined;
+    return Boolean(from && from.type === "p" && from.item);
+  });
 }
 
 /** The text of an edited block keeps <b>, </b> and <br> (the tags the templates use) and loses every other tag. */

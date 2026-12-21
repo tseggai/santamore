@@ -224,7 +224,8 @@ const form05 = { id: '05', title: { me: 'Zapisnik sa osnivačke skupštine', en:
 
 // ---------- form 04: Statut ----------
 function buildStatute() {
-  const me = orig('04').map(p => p.text);
+  const source = orig('04'); // each paragraph with whether the template sets it as a list item
+  const me = source.map(p => p.text);
   const en = enSegments(read(path.join(R, '04-statute.en.md')), b => b.type === 'h3' && /^Article/.test(b.text)); // en[0] preamble, en[n] article n
   const isCaps = t => /^[A-ZČĆŠŽĐ ,()\/-]{6,}$/.test(t);
   const CAPS_EN = { 'OPŠTE ODREDBE': 'GENERAL PROVISIONS', 'CILJEVI I DJELATNOSTI': 'GOALS AND ACTIVITIES', 'UNUTRAŠNJA ORGANIZACIJA': 'INTERNAL ORGANISATION', 'SKUPŠTINA': 'THE ASSEMBLY', 'SAZIVANJE SKUPŠTINE': 'CONVENING THE ASSEMBLY', 'KVORUM ZA RAD I ODLUČIVANJE': 'QUORUM FOR WORK AND DECISION-MAKING', 'NAČIN ODLUČIVANJA': 'MANNER OF DECISION-MAKING', 'ISKLJUČENJE PRAVA GLASA': 'EXCLUSION OF THE RIGHT TO VOTE', 'ZAPISNIK O RADU SKUPŠTINE': 'MINUTES OF THE WORK OF THE ASSEMBLY', 'LICE OVLAŠĆENO ZA ZASTUPANJE': 'THE PERSON AUTHORISED FOR REPRESENTATION', 'OVLAŠĆENJA LICA OVLAŠĆENOG ZA ZASTUPANJE': 'POWERS OF THE PERSON AUTHORISED FOR REPRESENTATION', 'ODGOVORNOST LICA OVLAŠĆENOG ZA ZASTUPANJE': 'RESPONSIBILITY OF THE PERSON AUTHORISED FOR REPRESENTATION', 'RAZRIJEŠENJE LICA OVLAŠĆENOG ZA ZASTUPANJE': 'DISMISSAL OF THE PERSON AUTHORISED FOR REPRESENTATION', 'SLUŽBENICI (OSOBLJE)': 'OFFICERS (STAFF)', 'POVEZIVANJE': 'AFFILIATION', 'FINANSIRANJE': 'FINANCING', 'OBAVLJANJE PRIVREDNE DJELATNOSTI': 'CARRYING OUT ECONOMIC ACTIVITY', 'ČLANSTVO U ORGANIZACIJI': 'MEMBERSHIP IN THE ORGANISATION', 'PRESTANAK ČLANSTVA': 'TERMINATION OF MEMBERSHIP', 'PRAVA I OBAVEZE ČLANOVA': 'RIGHTS AND OBLIGATIONS OF MEMBERS', 'PRELAZNE I ZAVRŠNE ODREDBE': 'TRANSITIONAL AND FINAL PROVISIONS' };
@@ -250,7 +251,8 @@ function buildStatute() {
     return paras;
   };
   const blocks = []; let art = 0, skipUnderscore = false, firstOfArticle = false;
-  const push = (meT, enT) => blocks.push({ type: 'p', me: meT, en: enT === undefined ? '' : enT });
+  // item: a line of a bulleted list in the Ministry's template (a line ending in a colon introduces a list, whatever the template marks it as)
+  const push = (meT, enT, item) => blocks.push(Object.assign({ type: 'p', me: meT, en: enT === undefined ? '' : enT }, item ? { item: true } : {}));
   let enQueue = [];
   const flushEn = () => { while (enQueue.length) { const t = enQueue.shift(); blocks.push({ type: 'p', me: '', en: t }); } };
   for (let i = 0; i < me.length; i++) {
@@ -286,7 +288,7 @@ function buildStatute() {
     if (art === 36 && /^O evidenciji članova/.test(t)) t = 'Registar članova vodi Izvršni direktor.';
     if (art === 37 && /^Članu se mora omogućiti/.test(t)) { push(t, enQueue.shift()); push('Odluku o isključenju donosi Skupština većinom glasova prisutnih članova. Isključeni član može podnijeti prigovor Skupštini u roku od 15 dana; odluka Skupštine po prigovoru je konačna.', enQueue.shift()); continue; }
     if (art === 40) t = t.replace('javnoj ustanovi koja', 'javnoj ustanovi sa sjedištem u Crnoj Gori koja');
-    push(t, enQueue.shift());
+    push(t, enQueue.shift(), source[i].list && !/:\s*$/.test(t));
     void firstOfArticle;
   }
   return { id: '04', title: { me: 'Statut', en: 'Statute' }, subtitle: { me: 'Usvaja Osnivačka skupština po članu 12 Zakona o NVO', en: 'Adopted by the Founding Assembly under Article 12 of the Law on NGOs' }, file: 'santamore-04-statut',
@@ -404,6 +406,10 @@ function buildStatuteWithAdditions() {
   blocks.splice(headIndex(18), 0, ...proxyBlocks);
   blocks.splice(chapterIndex('SLUŽBENICI (OSOBLJE)'), 0, ...chapterBlocks(board), ...chapterBlocks(grants), ...chapterBlocks(local));
 
+  // A line the additions put into one of the template's bulleted lists is a line of that list.
+  for (let i = 1; i < blocks.length; i++) { const b = blocks[i]; if (b.type === 'p' && !b.item && blocks[i - 1].type === 'p' && blocks[i - 1].item && /^[a-zčćšžđ]/.test(b.me)) b.item = true; }
+  ensure(blocks.filter(b => b.item).length >= 40, `bulleted lines carried over from the template: ${blocks.filter(b => b.item).length}`);
+
   // Every article once, in order.
   const heads = blocks.filter(b => b.type === 'h3').map(b => b.me.replace('Član ', ''));
   const expected = [];
@@ -455,6 +461,10 @@ const drafts = [
 const forms = [buildInstructions(), form02, form03, buildStatuteWithAdditions(), form05];
 const guide = { title: { me: 'Kako dovršiti paket', en: 'How to complete the pack' }, file: 'santamore-kako-dovrsiti', html: draftHtml(read(path.join(R, 'HOW-TO-COMPLETE.md'))) };
 const pack = { fields: F, groups: GROUPS, forms, drafts, guide, builtAt: new Date().toISOString().slice(0, 10) };
+// builtAt tells someone with saved edits that the template's wording has changed since. A build that changes
+// no wording (only how a block is set on the page, such as the list marks) keeps the date it had.
+const wording = p => JSON.stringify(p, (key, value) => (key === 'builtAt' || key === 'item' ? undefined : value));
 const out = path.join(ROOT, 'content/legal-pack/pack.json');
+if (fs.existsSync(out)) { const before = JSON.parse(fs.readFileSync(out, 'utf8')); if (wording(before) === wording(pack)) pack.builtAt = before.builtAt; }
 fs.writeFileSync(out, JSON.stringify(pack, null, 0) + '\n');
 console.log('wrote', out, Math.round(fs.statSync(out).size / 1024) + ' KB;', forms.length, 'forms,', drafts.length, 'drafts');

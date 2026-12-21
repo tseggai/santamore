@@ -5,9 +5,11 @@ import { z } from "zod";
 
 import { buildEntryEmail } from "@/lib/email/entry";
 import { sendEmail } from "@/lib/email/send";
+import { staffMessageHtml } from "@/lib/email/staff-message";
 import { cleanEntryCode, type EntryPerson } from "@/lib/entry";
 import { formatCents } from "@/lib/money";
-import { MESSAGE_BODY_MAX, MESSAGE_RECIPIENTS_MAX, MESSAGE_SUBJECT_MAX, fillMessage } from "@/lib/registrations";
+import { MESSAGE_BODY_MAX, MESSAGE_RECIPIENTS_MAX, MESSAGE_SUBJECT_MAX, eventPhotosUrl, fillMessage } from "@/lib/registrations";
+import { siteOrigin } from "@/lib/site";
 import { isStaffRole } from "@/lib/roles";
 import { createClient } from "@/lib/supabase/server";
 
@@ -75,10 +77,6 @@ export async function cancelRegistrations(input: unknown): Promise<ActionResult>
   return { ok: true };
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
 const messageSchema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(MESSAGE_RECIPIENTS_MAX),
   subject: z.string().trim().min(1).max(MESSAGE_SUBJECT_MAX),
@@ -95,8 +93,9 @@ export interface MessageResult {
 
 /**
  * Staff write to people registered for an event: a reminder about a
- * contribution, a change of plan. One email each, with {name}, {event},
- * {amount} and {reference} filled in from that person's own registration.
+ * contribution, a change of plan, the photos. One email each, with {name},
+ * {event}, {amount} and {reference} filled in from that person's own
+ * registration, and {photos} with the address of the event's photos.
  * Cancelled registrations and those without an address are left out.
  *
  * Unlike the other actions here this one sends something, so it checks the
@@ -123,8 +122,10 @@ export async function messageRegistrants(input: unknown): Promise<MessageResult>
     .in("id", ids);
   if (error || !rows) return none;
   const eventIds = [...new Set(rows.map((row) => row.event_id as string))];
-  const { data: events } = await supabase.from("events").select("id, name").in("id", eventIds);
+  const { data: events } = await supabase.from("events").select("id, name, slug").in("id", eventIds);
   const eventName = new Map((events ?? []).map((event) => [event.id as string, event.name as string]));
+  const origin = siteOrigin();
+  const photosOf = new Map((events ?? []).map((event) => [event.id as string, eventPhotosUrl(origin, locale, event.slug as string)]));
 
   let sent = 0;
   const reached: string[] = [];
@@ -137,17 +138,11 @@ export async function messageRegistrants(input: unknown): Promise<MessageResult>
       event: eventName.get(row.event_id as string) ?? "",
       amount: formatCents(Number(row.amount_due_cents ?? 0), locale, { trimWholeCents: true }),
       reference: (row.payment_reference as string | null) ?? "",
+      photos: photosOf.get(row.event_id as string) ?? "",
     };
     const text = fillMessage(body, values);
-    const html = `<div style="margin:0 auto;max-width:560px;padding:28px 20px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#36434b;">
-  <p style="color:#f35353;font-weight:bold;letter-spacing:0.08em;">SANTAMORE</p>
-  ${text
-    .split(/\n{2,}/)
-    .map((paragraph) => `<p>${escapeHtml(paragraph).replace(/\n/g, "<br>")}</p>`)
-    .join("\n  ")}
-</div>`;
     try {
-      await sendEmail({ to, subject: fillMessage(subject, values), text, html });
+      await sendEmail({ to, subject: fillMessage(subject, values), text, html: staffMessageHtml(text) });
       sent += 1;
       reached.push(row.id as string);
     } catch (cause) {
