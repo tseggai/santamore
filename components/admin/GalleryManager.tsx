@@ -72,9 +72,10 @@ function useReducedMotion() {
 }
 
 /**
- * One photo in the grid. The picture is the drag handle (mouse, long press
- * or keyboard); the tick in its corner selects it, and a selection travels
- * together when any photo in it is dragged.
+ * One photo in the grid, and nothing but the photo: publish and delete sit
+ * on it. The picture is the drag handle (mouse, long press or keyboard); a
+ * tap on it, or on the tick in its corner, selects it, and a selection
+ * travels together when any photo in it is dragged.
  */
 function GalleryTile({
   item,
@@ -116,12 +117,14 @@ function GalleryTile({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`relative overflow-hidden rounded-lg bg-paper ${selected ? "ring-2 ring-sea" : ""} ${
+      className={`relative overflow-hidden rounded-lg bg-mist ${selected ? "ring-[3px] ring-sea" : ""} ${
         isDragging ? "opacity-30" : travelling ? "opacity-50" : ""
       }`}
     >
       <div
         {...handle}
+        // A tap or a click ticks the photo; only a drag (or a long press) lifts it.
+        onClick={sortable ? (event) => onSelect(item.id, event.shiftKey) : undefined}
         // A long press lifts the photo; it must not also open the browser's image menu.
         onContextMenu={(event) => {
           if (sortable && (event.nativeEvent as PointerEvent).pointerType === "touch") event.preventDefault();
@@ -139,7 +142,7 @@ function GalleryTile({
             width={400}
             height={300}
             draggable={false}
-            className="aspect-[4/3] w-full bg-mist object-cover"
+            className={`aspect-[4/3] w-full bg-mist object-cover ${item.is_published ? "" : "opacity-55"}`}
           />
         ) : (
           <div className="aspect-[4/3] w-full bg-mist-2" />
@@ -152,35 +155,33 @@ function GalleryTile({
           aria-checked={selected}
           aria-label={t("gallerySelectPhoto", { position })}
           onClick={(event) => onSelect(item.id, event.shiftKey)}
-          className={`absolute left-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg text-[18px] font-bold leading-none transition-colors ${
-            selected ? "bg-sea text-paper" : "bg-paper/90 text-transparent hover:text-black/40"
+          className={`absolute left-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md text-[14px] font-bold leading-none transition-colors ${
+            selected ? "bg-sea text-paper" : "bg-paper/85 text-transparent hover:text-black/40"
           }`}
         >
           ✓
         </button>
       ) : null}
-      <div className="px-3 py-2 text-[13px]">
-        <p className="truncate text-black/70">{item.caption || "—"}</p>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onToggle(item)}
-            className={`rounded-lg px-2.5 py-1 font-semibold transition-colors disabled:opacity-50 ${
-              item.is_published ? "bg-mist hover:bg-mist-2" : "bg-sea text-paper hover:bg-sea-2"
-            }`}
-          >
-            {item.is_published ? t("galleryUnpublish") : t("galleryPublish")}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onRemove(item)}
-            className="rounded-lg bg-mist px-2.5 py-1 font-semibold text-red-dark transition-colors hover:bg-mist-2 disabled:opacity-50"
-          >
-            {t("galleryDelete")}
-          </button>
-        </div>
+      {/* On the photo, out of the drag handle: a press on a button is never the start of a drag. */}
+      <div className="absolute inset-x-1.5 bottom-1.5 flex flex-wrap gap-1">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onToggle(item)}
+          className={`rounded-md px-2 py-1 text-[12px] font-semibold leading-tight transition-colors disabled:opacity-50 ${
+            item.is_published ? "bg-paper/90 hover:bg-paper" : "bg-sea text-paper hover:bg-sea-2"
+          }`}
+        >
+          {item.is_published ? t("galleryUnpublish") : t("galleryPublish")}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onRemove(item)}
+          className="rounded-md bg-paper/90 px-2 py-1 text-[12px] font-semibold leading-tight text-red-dark transition-colors hover:bg-paper disabled:opacity-50"
+        >
+          {t("galleryDelete")}
+        </button>
       </div>
     </li>
   );

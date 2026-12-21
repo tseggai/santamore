@@ -888,7 +888,7 @@
     "galleryPublish": "Publish",
     "galleryUnpublish": "Unpublish",
     "galleryDelete": "Delete",
-    "galleryOrderHint": "Drag photos to change their order. Tick several to move them together.",
+    "galleryOrderHint": "Drag photos to change their order. Tap several to move them together.",
     "gallerySelectPhoto": "Select photo {position}",
     "gallerySelectedCount": "{count} selected",
     "galleryMoveStart": "Move to start",

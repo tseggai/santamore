@@ -888,7 +888,7 @@
     "galleryPublish": "Objavi",
     "galleryUnpublish": "Povuci",
     "galleryDelete": "Obriši",
-    "galleryOrderHint": "Prevuci fotografije da im promijeniš redoslijed. Označi više njih da ih pomjeriš zajedno.",
+    "galleryOrderHint": "Prevuci fotografije da im promijeniš redoslijed. Dodirni više njih da ih pomjeriš zajedno.",
     "gallerySelectPhoto": "Označi fotografiju {position}",
     "gallerySelectedCount": "Označeno: {count}",
     "galleryMoveStart": "Na početak",
