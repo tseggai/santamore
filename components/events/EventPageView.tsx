@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { LeaderboardList, type LeaderboardEntry } from "@/components/Leaderboard";
 import { ChallengeJoin, type ChallengeJoinState } from "@/components/events/ChallengeJoin";
@@ -11,6 +11,7 @@ import { PerkRule, type PerkChallengeFields } from "@/components/perks/PerkRule"
 import type { GalleryImage } from "@/components/gallery/GalleryGrid";
 import { PublicGallery } from "@/components/gallery/PublicGallery";
 import { ShareButton } from "@/components/ShareButton";
+import { useHeroUnderHeader } from "@/lib/hero-header";
 import { galleryImageUrl } from "@/lib/storage";
 import { EVENT_TIME_ZONE, activeTiers, placesRunningLow, tierSeatsLeft, tiersAllExpired, tiersFor, type EventDistance, type EventTier, type TierTaken } from "@/lib/events";
 import { formatCents } from "@/lib/money";
@@ -93,7 +94,11 @@ const secondary =
  * from what the event is, to the facts, to the way in, then the details.
  * A race or a challenge has two ways in (take part, raise money); a
  * gathering has one, reserving a place, with the beneficiaries beside it
- * (owner decision 2026-12-07). `preview` renders links inert.
+ * (owner decision 2026-12-07). An event with photos has two tabs under its
+ * cover, Details and Photos, so the photos are one tap from the top; the
+ * address ending in #photos opens on them. On the site the cover runs up
+ * under the header, which is clear over it until the page scrolls.
+ * `preview` renders links inert.
  */
 export function EventPageView({
   event,
@@ -124,6 +129,31 @@ export function EventPageView({
   const reservationsOver = event.kind === "social" && tiersAllExpired(event.tiers, new Date(now));
   const registrationState = finished ? "after" : opensAt && now < opensAt ? "before" : (closesAt && now > closesAt) || reservationsOver ? "after" : "open";
   const cover = galleryImageUrl(event.cover_path ?? null);
+  useHeroUnderHeader(Boolean(cover) && !preview);
+  const photos = event.gallery ?? [];
+  const hasPhotos = photos.length > 0;
+  const [tab, setTab] = useState<"details" | "photos">("details");
+  useEffect(() => {
+    if (!hasPhotos || preview) return;
+    const fromHash = () => {
+      if (window.location.hash === "#photos") setTab("photos");
+    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, [hasPhotos, preview]);
+  const showTab = (next: "details" | "photos") => {
+    setTab(next);
+    // The address follows the tab, so a shared link opens on the same one.
+    window.history.replaceState(null, "", next === "photos" ? "#photos" : window.location.pathname + window.location.search);
+  };
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+    event.preventDefault();
+    const next = tab === "details" ? "photos" : "details";
+    showTab(next);
+    document.getElementById(`event-tab-${next}`)?.focus();
+  };
   const kindLabel = event.kind === "challenge" ? t("kindChallenge") : event.kind === "social" ? t("kindSocial") : t("kindRace");
   const starts = event.starts_at ? new Date(event.starts_at) : null;
   const sameDay = starts && event.ends_at ? fmt(event.starts_at) === fmt(event.ends_at) : true;
@@ -249,11 +279,39 @@ export function EventPageView({
     <>
     {/* the cover leads the page, edge to edge */}
     {cover ? (
-      <div className="relative aspect-[16/9] max-h-[min(72vh,720px)] w-full bg-mist">
+      // On the site it starts at the very top, under the header (whose height the site layout hands down).
+      <div className={`relative aspect-[16/9] max-h-[min(72vh,720px)] w-full bg-mist ${preview ? "" : "-mt-[var(--site-header,0px)] sm:-mt-[var(--site-header-sm,0px)]"}`}>
         <Image src={cover} alt="" fill priority sizes="100vw" className="object-cover" />
+        {/* a shade behind the clear header, so its white logo and links read on any picture */}
+        {preview ? null : <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 to-transparent" />}
       </div>
     ) : null}
-    <div className={`mx-auto max-w-3xl px-5 ${cover ? "pb-12 pt-8 sm:pb-14 sm:pt-10" : "py-12 sm:py-14"} ${preview ? "pointer-events-none select-none" : ""}`}>
+    {hasPhotos ? (
+      <div id="photos" className={`scroll-mt-24 border-b-[0.5px] border-line ${preview ? "pointer-events-none select-none" : ""}`}>
+        <div role="tablist" aria-label={event.name} onKeyDown={onTabKey} className="mx-auto flex max-w-3xl gap-7 px-5">
+          {(["details", "photos"] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              id={`event-tab-${key}`}
+              aria-selected={tab === key}
+              aria-controls={`event-panel-${key}`}
+              tabIndex={tab === key ? 0 : -1}
+              onClick={() => showTab(key)}
+              className={`relative -mb-px flex h-[52px] items-center gap-2 text-[16px] font-bold transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-[2.5px] ${
+                tab === key ? "text-black after:bg-red" : "text-black/55 after:bg-transparent hover:text-sea"
+              }`}
+            >
+              {key === "details" ? t("tabDetails") : t("galleryHeading")}
+              {key === "photos" ? <span className="font-mono text-[14px] font-semibold tabular-nums text-black/50">{photos.length}</span> : null}
+            </button>
+          ))}
+        </div>
+      </div>
+    ) : null}
+    <div className={`mx-auto max-w-3xl px-5 ${cover || hasPhotos ? "pb-12 pt-8 sm:pb-14 sm:pt-10" : "py-12 sm:py-14"} ${preview ? "pointer-events-none select-none" : ""}`}>
+      <div {...(hasPhotos ? { role: "tabpanel", id: "event-panel-details", "aria-labelledby": "event-tab-details", hidden: tab !== "details" } : {})}>
       {/* 1 — what it is, with the one share control beside the name: the link carries the event's own card */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -476,7 +534,13 @@ export function EventPageView({
         </section>
       ) : null}
 
-      {event.gallery && event.gallery.length > 0 ? <PublicGallery images={event.gallery} heading={t("galleryHeading")} /> : null}
+      </div>
+
+      {hasPhotos ? (
+        <div role="tabpanel" id="event-panel-photos" aria-labelledby="event-tab-photos" hidden={tab !== "photos"}>
+          <PublicGallery images={photos} />
+        </div>
+      ) : null}
 
       <p className="mt-10 border-t-[0.5px] border-line pt-5 text-[14.5px]">
         <Link href="/prikupljaci" className="font-semibold text-sea underline decoration-black/30 underline-offset-2 hover:text-sea-2">

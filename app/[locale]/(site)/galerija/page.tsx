@@ -65,7 +65,7 @@ export default async function GalleryPage({
               close: t("close"),
               prev: t("prev"),
               next: t("next"),
-              counter: t("counter"),
+              counter: t.raw("counter") as string,
             }}
           />
         )}

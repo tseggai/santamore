@@ -1,5 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { DonateProvider } from "@/components/donate/DonateDialog";
 import Header from "@/components/Header";
@@ -24,7 +24,12 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     <DonateProvider>
       {/* the test-mode bar is part of the header, so the landing hero can sit under both */}
       <Header notice={testMode ? t("testModeBanner") : null} />
-      <main id="main" className="flex-1">
+      {/* the header's height, for a page that runs its picture up under it */}
+      <main
+        id="main"
+        className="flex-1"
+        style={{ "--site-header": testMode ? "101px" : "65px", "--site-header-sm": testMode ? "113px" : "77px" } as CSSProperties}
+      >
         {children}
       </main>
       <Footer />
