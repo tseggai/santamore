@@ -420,7 +420,8 @@ export function GalleryManager({
       {items.length > 0 ? (
         <div className="mt-4">
           {sortable ? (
-            <div className="sticky top-0 z-10 -mx-1 flex min-h-11 flex-wrap items-center gap-2 bg-mist px-1 py-2 text-[14px]">
+            // In a panel the bar sticks to the panel's very top: a sticky box stops at the scroller's padding, so it is offset by that padding or photos show through the gap.
+            <div className={`sticky z-10 -mx-1 flex min-h-11 flex-wrap items-center gap-2 bg-mist px-1 py-2 text-[14px] ${inline ? "-top-5" : "top-0"}`}>
               {selected.length > 0 ? (
                 <>
                   <span className="font-mono font-bold">{t("gallerySelectedCount", { count: selected.length })}</span>

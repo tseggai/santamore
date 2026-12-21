@@ -802,7 +802,7 @@ export function EventForm({
 
     {/* Save keeps the event as it is, a draft or on the site; Publish and
         Unpublish change that and save in the same click. Always in view. */}
-    <div className="sticky bottom-0 -mx-5 -mb-5 mt-6 flex flex-wrap items-center gap-2 border-t-[0.5px] border-black/25 bg-mist px-5 py-3 sm:-mx-6 sm:px-6">
+    <div className="sticky -bottom-5 -mx-5 -mb-5 mt-6 flex flex-wrap items-center gap-2 border-t-[0.5px] border-black/25 bg-mist px-5 py-3 sm:-mx-6 sm:px-6">
       <span className={`rounded-full px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.12em] ${published ? "bg-sea text-paper" : "bg-paper text-black/70"}`}>
         {published ? t("evStatusLive") : t("evStatusDraft")}
       </span>
