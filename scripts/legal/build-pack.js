@@ -458,13 +458,31 @@ const drafts = [
   ...governance.order.filter(id => governance.docs[id]).map(id => { const d = governance.docs[id]; return { id, category: d.category, audience: d.audience, title: { me: d.title.me, en: d.title.en }, file: 'santamore-nacrt-' + id, html: d.bilingualHtml }; }),
 ];
 // One statute: the Ministry's template with the additions and the adopted amendments merged in (the bare template is its base only).
-const forms = [buildInstructions(), form02, form03, buildStatuteWithAdditions(), form05];
+// The foundation's own set (scripts/legal/foundation.js): the same Ministry, another legal form. Its statute is held to the template word for word.
+const RF = path.join(ROOT, 'docs/legal/registration-foundation');
+const foundation = require('./foundation');
+const origFoundation = n => JSON.parse(execFileSync('python3', [path.join(__dirname, 'extract_docx_paragraphs.py'), path.join(RF, 'originals', fs.readdirSync(path.join(RF, 'originals')).find(f => f.startsWith(n + '-')))], { encoding: 'utf8' }));
+{ const problems = foundation.checkStatute(origFoundation('04')); if (problems.length) throw new Error('foundation statute departs from the template:\n  ' + problems.join('\n  ')); }
+for (const id of Object.keys(foundation.fields)) { if (F[id]) throw new Error('field defined twice: ' + id); F[id] = foundation.fields[id]; }
+Object.assign(GROUPS, foundation.groups);
+const forms = [buildInstructions(), form02, form03, buildStatuteWithAdditions(), form05, ...foundation.forms];
 const guide = { title: { me: 'Kako dovršiti paket', en: 'How to complete the pack' }, file: 'santamore-kako-dovrsiti', html: draftHtml(read(path.join(R, 'HOW-TO-COMPLETE.md'))) };
-const pack = { fields: F, groups: GROUPS, forms, drafts, guide, builtAt: new Date().toISOString().slice(0, 10) };
+const foundationGuide = { title: { me: 'Kako registrovati fondaciju', en: 'How to register the foundation' }, file: 'santamore-fondacija-kako-registrovati', html: draftHtml(read(path.join(RF, 'HOW-TO-REGISTER.md'))) };
+const today = new Date().toISOString().slice(0, 10);
+const pack = { fields: F, groups: GROUPS, forms, drafts, guide, foundationGuide, builtAt: today, foundationBuiltAt: today };
 // builtAt tells someone with saved edits that the template's wording has changed since. A build that changes
-// no wording (only how a block is set on the page, such as the list marks) keeps the date it had.
-const wording = p => JSON.stringify(p, (key, value) => (key === 'builtAt' || key === 'item' ? undefined : value));
+// no wording (only how a block is set on the page, such as the list marks) keeps the date it had. The
+// foundation's forms carry their own date, so that work on one registration raises no notice on the other's.
+const plain = value => JSON.stringify(value, (key, v) => (key === 'item' ? undefined : v));
+const isFoundation = id => /^fd_/.test(id);
+const pick = (map, keep) => Object.fromEntries(Object.entries(map || {}).filter(([id]) => keep(id)));
+const wording = p => plain({ fields: pick(p.fields, id => !isFoundation(id)), groups: pick(p.groups, id => !isFoundation(id)), forms: (p.forms || []).filter(f => !f.section), drafts: p.drafts, guide: p.guide });
+const foundationWording = p => plain({ fields: pick(p.fields, isFoundation), groups: pick(p.groups, isFoundation), forms: (p.forms || []).filter(f => f.section === 'foundation'), guide: p.foundationGuide });
 const out = path.join(ROOT, 'content/legal-pack/pack.json');
-if (fs.existsSync(out)) { const before = JSON.parse(fs.readFileSync(out, 'utf8')); if (wording(before) === wording(pack)) pack.builtAt = before.builtAt; }
+if (fs.existsSync(out)) {
+  const before = JSON.parse(fs.readFileSync(out, 'utf8'));
+  if (wording(before) === wording(pack)) pack.builtAt = before.builtAt;
+  if (before.foundationBuiltAt && foundationWording(before) === foundationWording(pack)) pack.foundationBuiltAt = before.foundationBuiltAt;
+}
 fs.writeFileSync(out, JSON.stringify(pack, null, 0) + '\n');
 console.log('wrote', out, Math.round(fs.statSync(out).size / 1024) + ' KB;', forms.length, 'forms,', drafts.length, 'drafts');

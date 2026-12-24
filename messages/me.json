@@ -1829,6 +1829,9 @@
         "leadership": "samo rukovodstvo"
       },
       "sectionRegistration": "Registracija NVO i obrasci ugovora",
+      "sectionFoundation": "Registracija kao fondacija",
+      "foundation": "Registracija Santamore kao fondacije",
+      "foundationHint": "Vodič kaže šta zakon traži i šta treba odlučiti. Obrasci 02 do 05 su zvanični obrasci, spremni za popunjavanje; 04a je naš nacrt statuta za advokata. Ništa ovdje ne mijenja dokumente udruženja.",
       "sectionOrganisation": "Organizacija i pravila",
       "sectionPublished": "Objavljene politike",
       "sections": "Odjeljci",

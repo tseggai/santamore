@@ -59,6 +59,8 @@ export interface PackForm {
   id: string;
   /** The number shown in lists, where it differs from the id (form 04a is listed as 04: the one statute). */
   label?: string;
+  /** Set on the forms for registering as a foundation; the association's forms have none. */
+  section?: "foundation";
   title: Bilingual;
   subtitle: Bilingual;
   file: string;
@@ -77,18 +79,29 @@ export interface PackDraft {
   html: string;
 }
 
-/** The three sections of the Documents page (owner decision 2026-10-21): what is filed and signed, the organisation and its rules, the policies published on the site. */
-export type DocSection = "registration" | "organisation" | "published";
-export const DOC_SECTIONS: readonly DocSection[] = ["registration", "organisation", "published"];
+/**
+ * The sections of the Documents page (owner decision 2026-10-21): what is filed and signed, the organisation and its rules, the policies published on the site.
+ * Registering as a foundation is a section of its own (owner request 2026-12-24): another legal form, its own guide and forms.
+ */
+export type DocSection = "registration" | "foundation" | "organisation" | "published";
+export const DOC_SECTIONS: readonly DocSection[] = ["registration", "foundation", "organisation", "published"];
+/** The foundation's guide, as a document of the pack: beside "guide", the association's. */
+export const FOUNDATION_GUIDE = "fguide";
 const SECTION_OF_CATEGORY: Record<string, DocSection> = { template: "registration", organisation: "organisation", board: "organisation", leadership: "organisation", public: "published" };
 
-/** The section a pack document belongs to: the guide and the forms are registration, a draft follows its category. */
-export function sectionOfDoc(pack: Pick<LegalPack, "drafts">, doc: string): DocSection {
+/** The section a pack document belongs to: a guide and its forms are one of the two registrations, a draft follows its category. */
+export function sectionOfDoc(pack: Pick<LegalPack, "drafts"> & { forms?: PackForm[] }, doc: string): DocSection {
   if (doc.startsWith("draft:")) {
     const draft = pack.drafts.find((d) => `draft:${d.id}` === doc);
     return (draft && SECTION_OF_CATEGORY[draft.category]) ?? "registration";
   }
-  return "registration";
+  if (doc === FOUNDATION_GUIDE) return "foundation";
+  return pack.forms?.find((f) => f.id === doc)?.section ?? "registration";
+}
+
+/** The guide a document key names: the association's, the foundation's, or none. */
+export function guideOf(pack: LegalPack, doc: string): LegalPack["guide"] {
+  return doc === "guide" ? pack.guide : doc === FOUNDATION_GUIDE ? pack.foundationGuide : undefined;
 }
 
 /** The section a governance category is listed under. */
@@ -107,7 +120,11 @@ export interface LegalPack {
   drafts: PackDraft[];
   /** The founders' guide: read-only, English, shown in both languages. */
   guide?: { title: Bilingual; file: string; html: string };
+  /** The same for registering as a foundation. */
+  foundationGuide?: { title: Bilingual; file: string; html: string };
   builtAt: string;
+  /** The same date for the foundation's forms, which change apart from the association's. */
+  foundationBuiltAt?: string;
 }
 
 /** A field's saved state: a value per language, and which languages are out of date since the last edit. */
@@ -233,12 +250,12 @@ export function isOptionalEmpty(id: string, fields: Record<string, FieldState>, 
   const m = meta[id];
   const f = fields[id];
   if (!m || !f) return false;
-  const jmb = id.match(/^(f[1-5]|rep)_jmb$/);
+  const jmb = id.match(/^(f[1-5]|rep|fd_f|fd_rep)_jmb$/);
   if (jmb && isIncomplete(f[lang]) && !isIncomplete(fields[`${jmb[1]}_pass`]?.[lang] ?? "")) return true;
   if (!m.optional || f[lang].trim() !== "") return false;
   const group = id.match(/^(f[1-5])_(jmb|addr)$/);
   if (group && (fields[`${group[1]}_name`]?.[lang] ?? "").trim() !== "") return false;
-  const passport = id.match(/^(f[1-5]|rep)_(pass|state)$/);
+  const passport = id.match(/^(f[1-5]|rep|fd_f|fd_rep)_(pass|state)$/);
   if (passport && (fields[`${passport[1]}_${passport[2] === "pass" ? "state" : "pass"}`]?.[lang] ?? "").trim() !== "") return false;
   return true;
 }
@@ -314,7 +331,7 @@ export function draftIdOfKey(key: string): string | null {
   const m = key.match(/^(?:i18n:)?draft:([a-z0-9-]{1,60})(?::(?:ru|tr))?$/);
   return m ? m[1] : null;
 }
-export const I18N_KEY = /^i18n:(labels|guide|form:[0-9]{2}|draft:[a-z0-9-]{1,60}):(ru|tr)$/;
+export const I18N_KEY = /^i18n:(labels|guide|fguide|form:[0-9]{2}[a-z]?|draft:[a-z0-9-]{1,60}):(ru|tr)$/;
 
 // A draft is edited as HTML in the browser and shown again to other staff,
 // so what is stored is reduced to the markup the drafts are written in:
@@ -376,7 +393,7 @@ export function savePackSchema(pack: LegalPack) {
     z.object({ key: z.literal("checks"), value: z.record(z.string().regex(/^s\d_\d{1,3}$/), z.boolean()).refine((v) => Object.keys(v).every((id) => checkIds.has(id))) }),
     z.object({ key: z.string().regex(DRAFT_KEY).refine((k) => draftIds.has(k.slice("draft:".length))), value: z.object({ html: z.string().max(400_000) }) }),
     // A cached translation of one document into one language, keyed by text path.
-    z.object({ key: z.string().regex(I18N_KEY).refine((k) => { const m = k.match(I18N_KEY); if (!m) return false; return m[1] === "labels" || m[1] === "guide" || (m[1].startsWith("form:") && formIds.has(m[1].slice(5))) || (m[1].startsWith("draft:") && draftIds.has(m[1].slice(6))); }), value: z.record(z.string().regex(/^[a-z0-9_:.-]{1,60}$/), z.string().max(60_000)).refine((v) => JSON.stringify(v).length <= 600_000) }),
+    z.object({ key: z.string().regex(I18N_KEY).refine((k) => { const m = k.match(I18N_KEY); if (!m) return false; return m[1] === "labels" || m[1] === "guide" || m[1] === FOUNDATION_GUIDE || (m[1].startsWith("form:") && formIds.has(m[1].slice(5))) || (m[1].startsWith("draft:") && draftIds.has(m[1].slice(6))); }), value: z.record(z.string().regex(/^[a-z0-9_:.-]{1,60}$/), z.string().max(60_000)).refine((v) => JSON.stringify(v).length <= 600_000) }),
   ]);
 }
 
@@ -433,6 +450,7 @@ export function docTexts(pack: LegalPack, docKey: string, draftHtml?: string, fo
     for (const f of pack.forms) out[`form:${f.id}.t`] = f.title.en;
     for (const d of pack.drafts) out[`draft:${d.id}.t`] = d.title.en;
     if (pack.guide) out["guide.t"] = pack.guide.title.en;
+    if (pack.foundationGuide) out[`${FOUNDATION_GUIDE}.t`] = pack.foundationGuide.title.en;
     return out;
   }
   if (docKey.startsWith("form:")) {
@@ -446,12 +464,13 @@ export function docTexts(pack: LegalPack, docKey: string, draftHtml?: string, fo
     });
     return out;
   }
-  const html = docKey === "guide" ? pack.guide?.html : draftHtml ?? pack.drafts.find((d) => `draft:${d.id}` === docKey)?.html;
+  const guide = guideOf(pack, docKey);
+  const html = guide ? guide.html : draftHtml ?? pack.drafts.find((d) => `draft:${d.id}` === docKey)?.html;
   if (!html) return out;
   const aligned = isAlignedDraft(html);
   splitTopLevel(html).forEach((part, i) => {
     // A Montenegrin block has its English twin right after it: not translated again.
-    if (docKey !== "guide" && isMeTwin(part, aligned)) return;
+    if (!guide && isMeTwin(part, aligned)) return;
     out[`e${i}`] = part;
   });
   return out;

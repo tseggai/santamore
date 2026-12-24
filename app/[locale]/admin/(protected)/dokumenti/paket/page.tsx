@@ -32,7 +32,7 @@ export default async function PackEditorPage({ params, searchParams }: { params:
   const saved: SavedRows = Object.fromEntries((data ?? []).map((row) => [row.key, { value: row.value, updatedAt: row.updated_at }]));
   return (
     <div className="py-8">
-      <p className="text-[14px]"><Link href={`/admin/dokumenti?tab=${section}`} className="font-semibold text-sea hover:underline">← {tDocs("title")} · {tDocs(section === "registration" ? "sectionRegistration" : section === "organisation" ? "sectionOrganisation" : "sectionPublished")}</Link></p>
+      <p className="text-[14px]"><Link href={`/admin/dokumenti?tab=${section}`} className="font-semibold text-sea hover:underline">← {tDocs("title")} · {tDocs(section === "registration" ? "sectionRegistration" : section === "foundation" ? "sectionFoundation" : section === "organisation" ? "sectionOrganisation" : "sectionPublished")}</Link></p>
       <div className="mt-4">
         <PageHeader title={t("title")} />
       </div>

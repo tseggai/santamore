@@ -6,7 +6,7 @@ import { currentRole } from "@/lib/current-role";
 import { meetingDate } from "@/lib/meetings";
 import { createClient } from "@/lib/supabase/server";
 import { canReadLegalDoc, legalDocLang, legalDocsByCategory, type LegalDocCategory, type LegalDocEntry } from "@/lib/legal-docs";
-import { DOC_SECTIONS, type DocSection, type LegalPack } from "@/lib/legal-pack";
+import { DOC_SECTIONS, FOUNDATION_GUIDE, type DocSection, type LegalPack } from "@/lib/legal-pack";
 import { SECTIONS_BY_ROLE } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
@@ -18,12 +18,14 @@ const pack = packJson as unknown as LegalPack;
 /** The governance groups of each section (owner decision 2026-10-21); the registration section also lists the guide and the forms. */
 const GROUPS_OF: Record<DocSection, LegalDocCategory[]> = {
   registration: ["template"],
+  foundation: [],
   organisation: ["organisation", "board", "leadership"],
   published: ["public"],
 };
 
 const SECTION_TITLE: Record<DocSection, string> = {
   registration: "sectionRegistration",
+  foundation: "sectionFoundation",
   organisation: "sectionOrganisation",
   published: "sectionPublished",
 };
@@ -54,6 +56,7 @@ export default async function DocumentsIndexPage({ params, searchParams }: { par
   const editHref = (doc: string) => `/admin/dokumenti/paket?doc=${encodeURIComponent(doc)}`;
   const groups = GROUPS_OF[section].map((g) => ({ g, docs: legalDocsByCategory(g).filter((doc) => canReadLegalDoc(role, doc)) })).filter((x) => x.docs.length > 0);
   const showRegistration = section === "registration" && canEdit;
+  const showFoundation = section === "foundation" && canEdit;
   // The latest meetings, under the organisation: agenda and minutes together (migration 0084).
   const meetings = section === "organisation" ? ((await (await createClient()).from("meetings").select("id, held_at, title, minutes_md").order("held_at", { ascending: false }).limit(5)).data ?? []) : [];
 
@@ -73,7 +76,7 @@ export default async function DocumentsIndexPage({ params, searchParams }: { par
     <div className="py-8">
       <PageHeader title={t("title")} />
 
-      <nav aria-label={t("sections")} className="mt-6 grid gap-3 sm:grid-cols-3">
+      <nav aria-label={t("sections")} className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {DOC_SECTIONS.map((key) => {
           const active = key === section;
           return (
@@ -98,7 +101,36 @@ export default async function DocumentsIndexPage({ params, searchParams }: { par
                 </Link>
               </li>
             ) : null}
-            {pack.forms.map((form) => (
+            {pack.forms.filter((form) => !form.section).map((form) => (
+              <li key={form.id} className="border-t-[0.5px] border-line first:border-t-0">
+                <Link href={editHref(form.id)} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-3 text-[14.5px] transition-colors hover:bg-mist-2">
+                  <span className="font-mono text-[13px] font-bold text-black/55">{form.label ?? form.id}</span>
+                  <span className="font-semibold">{me ? form.title.me : form.title.en}</span>
+                  <span className="text-black/55">{tPack("forms")}</span>
+                  <span className="ml-auto text-[14px] font-semibold text-sea">{t("edit")} →</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {/* Registering as a foundation: its own guide and forms, apart from the association's. */}
+      {showFoundation ? (
+        <section className="mt-8">
+          <h2 className="text-[16px] font-bold">{t("foundation")}</h2>
+          <p className="mt-1 max-w-2xl text-[14.5px] leading-relaxed text-black/60">{t("foundationHint")}</p>
+          <ul className="mt-3 overflow-hidden rounded-lg bg-mist">
+            {pack.foundationGuide ? (
+              <li className="border-t-[0.5px] border-line first:border-t-0">
+                <Link href={editHref(FOUNDATION_GUIDE)} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-3 text-[14.5px] transition-colors hover:bg-mist-2">
+                  <span className="font-semibold">{me ? pack.foundationGuide.title.me : pack.foundationGuide.title.en}</span>
+                  <span className="text-black/55">{tPack("guide")}</span>
+                  <span className="ml-auto text-[14px] font-semibold text-sea">{t("open")} →</span>
+                </Link>
+              </li>
+            ) : null}
+            {pack.forms.filter((form) => form.section === "foundation").map((form) => (
               <li key={form.id} className="border-t-[0.5px] border-line first:border-t-0">
                 <Link href={editHref(form.id)} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-3 text-[14.5px] transition-colors hover:bg-mist-2">
                   <span className="font-mono text-[13px] font-bold text-black/55">{form.label ?? form.id}</span>
@@ -141,7 +173,7 @@ export default async function DocumentsIndexPage({ params, searchParams }: { par
           </aside>
         ) : null}
       </div>
-      {!showRegistration && groups.length === 0 && section !== "organisation" ? <p className="mt-8 text-[14.5px] text-black/60">{t("sectionEmpty")}</p> : null}
+      {!showRegistration && !showFoundation && groups.length === 0 && section !== "organisation" ? <p className="mt-8 text-[14.5px] text-black/60">{t("sectionEmpty")}</p> : null}
     </div>
   );
 }
