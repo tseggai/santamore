@@ -1829,6 +1829,9 @@
         "leadership": "leadership only"
       },
       "sectionRegistration": "NGO registration and legal templates",
+      "sectionFoundation": "Registration as a foundation",
+      "foundation": "Registering Santamore as a foundation",
+      "foundationHint": "The guide says what the law requires and what to decide. Forms 02 to 05 are the official templates, ready to complete; 04a is our draft of the statute for the lawyer. Nothing here changes the association's documents.",
       "sectionOrganisation": "Organisation and rules",
       "sectionPublished": "Published policies",
       "sections": "Sections",

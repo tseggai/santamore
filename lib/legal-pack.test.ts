@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import packJson from "@/content/legal-pack/pack.json";
-import { docTexts, formFieldIds, incompleteFields, initialFields, isIncomplete, isSoftEmptyLine, keepsPlaceholders, normalizeFieldState, resolveFields, sameEverywhere, sanitizeBlockText, splitTopLevel, packProblems, placeholderIds, sanitizeDraftHtml, savePackSchema, segments, bulletItems, type LegalPack } from "./legal-pack";
+import { docTexts, formFieldIds, incompleteFields, initialFields, isIncomplete, isSoftEmptyLine, keepsPlaceholders, normalizeFieldState, resolveFields, sameEverywhere, sanitizeBlockText, splitTopLevel, packProblems, placeholderIds, sanitizeDraftHtml, savePackSchema, segments, bulletItems, type LegalPack, sectionOfDoc, guideOf, FOUNDATION_GUIDE, I18N_KEY, isOptionalEmpty } from "./legal-pack";
 
 const pack = packJson as unknown as LegalPack;
 
 describe("legal pack", () => {
   it("has the five filing forms, the statute with additions, and every draft", () => {
-    expect(pack.forms.map((f) => f.id)).toEqual(["01", "02", "03", "04a", "05"]);
+    expect(pack.forms.filter((f) => !f.section).map((f) => f.id)).toEqual(["01", "02", "03", "04a", "05"]);
     expect(pack.forms.find((f) => f.id === "04a")!.label).toBe("04");
     expect(pack.drafts.length).toBeGreaterThanOrEqual(14);
   });
@@ -290,5 +290,67 @@ describe("draft marks", () => {
     expect(bulletItems(saved, statute.blocks)).toEqual(marks);
     // a copy of another length cannot be matched place for place, and is left alone
     expect(bulletItems(saved.slice(1), statute.blocks).some(Boolean)).toBe(false);
+  });
+
+  describe("registration as a foundation", () => {
+    const foundation = pack.forms.filter((f) => f.section === "foundation");
+    const articles = (id: string) => pack.forms.find((f) => f.id === id)!.blocks.filter((b) => b.type === "h3" && /^Član \d+$/.test(b.me)).map((b) => (b as { me: string }).me);
+    const texts = (id: string) => pack.forms.find((f) => f.id === id)!.blocks.flatMap((b) => (b.type === "p" ? [b.me] : []));
+
+    it("is a set of its own: the decision, the application, the two statutes and the minutes, with its guide", () => {
+      expect(foundation.map((f) => `${f.label} ${f.id}`)).toEqual(["02 02f", "03 03f", "04 04f", "04a 04g", "05 05f"]);
+      expect(pack.foundationGuide?.html).toContain("CHECK");
+      expect(guideOf(pack, FOUNDATION_GUIDE)).toBe(pack.foundationGuide);
+      expect(guideOf(pack, "guide")).toBe(pack.guide);
+      expect(guideOf(pack, "02f")).toBeUndefined();
+    });
+
+    it("lists each document under its own section", () => {
+      for (const f of foundation) expect(sectionOfDoc(pack, f.id)).toBe("foundation");
+      expect(sectionOfDoc(pack, FOUNDATION_GUIDE)).toBe("foundation");
+      expect(sectionOfDoc(pack, "02")).toBe("registration");
+      expect(sectionOfDoc(pack, "guide")).toBe("registration");
+    });
+
+    it("shares no blank with the association, so filling one registration never changes the other", () => {
+      const used = new Set(foundation.flatMap((f) => (["me", "en"] as const).flatMap((l) => formFieldIds(f, l))));
+      expect([...used].filter((id) => id !== "sig" && !id.startsWith("fd_"))).toEqual([]);
+      const theirs = new Set(pack.forms.filter((f) => !f.section).flatMap((f) => formFieldIds(f, "me")));
+      expect([...theirs].filter((id) => id.startsWith("fd_"))).toEqual([]);
+      // the name is not invented: it must differ from the association's and is the founder's to give
+      expect(isIncomplete(pack.fields.fd_org.value.me)).toBe(true);
+    });
+
+    it("keeps the template statute's 28 articles, and adds one for the founder's rights in the draft", () => {
+      expect(articles("04f")).toEqual(Array.from({ length: 28 }, (_, i) => `Član ${i + 1}`));
+      expect(articles("04g")).toEqual(Array.from({ length: 29 }, (_, i) => `Član ${i + 1}`));
+      expect(texts("04f")).toContain("imenuje i razrješava dužnosti lice ovlašćeno za zastupanje;");
+      expect(texts("04g")).not.toContain("imenuje i razrješava dužnosti lice ovlašćeno za zastupanje;");
+      expect(texts("04g")).toContain("imenuje i razrješava lice ovlašćeno za zastupanje;");
+      expect(texts("04g")).toContain("O izmjenama i dopunama Statuta odlučuje osnivač fondacije.");
+      // the draft says so itself, in both languages
+      const note = pack.forms.find((f) => f.id === "04g")!.note;
+      expect(note.me).toContain("advokat");
+      expect(note.en).toContain("lawyer");
+    });
+
+    it("leaves the passport line of a citizen, and the JMB of a foreign founder, off the page", () => {
+      const fields = initialFields(pack);
+      const passport = "broj pasoša {{fd_f_pass}}, država izdavaoca pasoša {{fd_f_state}}";
+      expect(isSoftEmptyLine(passport, fields, pack.fields, "me")).toBe(true);
+      expect(isSoftEmptyLine("JMB {{fd_f_jmb}}", fields, pack.fields, "me")).toBe(false);
+      fields.fd_f_pass = { ...fields.fd_f_pass, me: "P1234567" };
+      fields.fd_f_state = { ...fields.fd_f_state, me: "Njemačka" };
+      expect(isSoftEmptyLine(passport, fields, pack.fields, "me")).toBe(false);
+      expect(isOptionalEmpty("fd_f_jmb", fields, pack.fields, "me")).toBe(true);
+      expect(isSoftEmptyLine("JMB {{fd_f_jmb}}", fields, pack.fields, "me")).toBe(true);
+    });
+
+    it("accepts saved translations of the foundation's forms and guide", () => {
+      for (const key of ["i18n:form:02f:ru", "i18n:form:04g:ru", "i18n:fguide:ru", "i18n:form:04a:ru", "i18n:guide:ru"]) expect(I18N_KEY.test(key)).toBe(true);
+      expect(I18N_KEY.test("i18n:form:02ff:ru")).toBe(false);
+      expect(docTexts(pack, "labels")["fguide.t"]).toBe(pack.foundationGuide!.title.en);
+      expect(Object.keys(docTexts(pack, FOUNDATION_GUIDE)).length).toBeGreaterThan(20);
+    });
   });
 });

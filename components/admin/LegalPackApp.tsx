@@ -7,7 +7,7 @@ import { saveLegalPack, translatePackTexts } from "@/app/[locale]/admin/(protect
 import {
   FORM_KEY, FOUNDER_IDS, LANG_LABELS, PACK_LANGS, docHash, docTexts, formFieldIds, i18nKey, incompleteFields, initialFields, isEmptyOptional, isIncomplete, isOptionalEmpty, isSoftEmptyLine, sectionOfDoc,
   decorateDraft, draftOriginals, htmlText, isAlignedDraft, isMeTwin, isSourceLang, keepsPlaceholders, normalizeFieldState, resolveFields, sameEverywhere, sanitizeDraftHtml, segments, splitTopLevel, stripDraftMarks,
-  type DocTexts, type FieldState, type LegalPack, type PackBlock, type PackLang, type SourceLang, bulletItems } from "@/lib/legal-pack";
+  type DocTexts, type FieldState, type LegalPack, type PackBlock, type PackLang, type SourceLang, bulletItems, FOUNDATION_GUIDE, guideOf } from "@/lib/legal-pack";
 import type { Locale } from "@/i18n/routing";
 
 /*
@@ -135,14 +135,14 @@ function chunk(texts: DocTexts): DocTexts[] {
   return out;
 }
 
-const docKeyOf = (doc: string) => (doc === "guide" ? "guide" : doc.startsWith("draft:") ? doc : `form:${doc}`);
+const docKeyOf = (doc: string) => (doc === "guide" || doc === FOUNDATION_GUIDE || doc.startsWith("draft:") ? doc : `form:${doc}`);
 
 export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
   const t = useTranslations("admin.legalPack");
   const [lang, setLang] = useState<PackLang>(locale === "en" ? "en" : locale === "ru" ? "ru" : "me");
   const [both, setBoth] = useState(false);
   const [doc, setDoc] = useState<string>(() => {
-    const known = initialDoc === "guide" ? !!pack.guide : initialDoc?.startsWith("draft:") ? pack.drafts.some((d) => `draft:${d.id}` === initialDoc) : pack.forms.some((f) => f.id === initialDoc);
+    const known = initialDoc === "guide" || initialDoc === FOUNDATION_GUIDE ? !!guideOf(pack, initialDoc) : initialDoc?.startsWith("draft:") ? pack.drafts.some((d) => `draft:${d.id}` === initialDoc) : pack.forms.some((f) => f.id === initialDoc);
     return known && initialDoc ? initialDoc : pack.forms[0]?.id ?? "01";
   });
   const [reloaded, setReloaded] = useState(0);
@@ -150,6 +150,10 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
   const section = sectionOfDoc(pack, doc);
   const draftGroups = useMemo(() => DRAFT_GROUPS.map((c) => ({ c, items: pack.drafts.filter((d) => d.category === c && sectionOfDoc(pack, `draft:${d.id}`) === section) })).filter((g) => g.items.length > 0), [pack, section]);
   const showRegistration = section === "registration";
+  // The two registrations each list their own guide and forms.
+  const sectionGuide = section === "foundation" ? FOUNDATION_GUIDE : "guide";
+  const sectionGuideDoc = showRegistration || section === "foundation" ? guideOf(pack, sectionGuide) : undefined;
+  const sectionForms = useMemo(() => (section === "foundation" ? pack.forms.filter((f) => f.section === "foundation") : section === "registration" ? pack.forms.filter((f) => !f.section) : []), [pack, section]);
   const [loaded] = useState(() => readSavedFields(pack, saved));
   const [fields, setFields] = useState(loaded.fields);
   const [checks, setChecks] = useState(() => readSavedChecks(saved));
@@ -175,7 +179,9 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
   // Which blocks are lines of a bulleted list: the template says; an edited copy saved before it did takes them from the template.
   const formItems = useMemo(() => (form ? bulletItems(form.blocks, template?.blocks) : []), [form, template]);
   const draft = doc.startsWith("draft:") ? pack.drafts.find((d) => `draft:${d.id}` === doc) ?? null : null;
-  const guide = doc === "guide" ? pack.guide ?? null : null;
+  const guide = guideOf(pack, doc) ?? null;
+  /** When the wording of the open form's templates last changed: each registration has its own date. */
+  const formBuiltAt = (form?.section === "foundation" && pack.foundationBuiltAt) || pack.builtAt;
   const isDirty = Object.keys(dirty).length > 0;
   const src: SourceLang = lang === "me" ? "me" : "en";
   /** What the documents show: person blanks that follow a founder take that founder's values. */
@@ -353,7 +359,7 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
   };
 
   /** The document's name for the running head on paper: the title in the language on screen. */
-  const printTitle = form ? tx(docKeyOf(doc), "t", form.title[src]) : draft ? titleOf(docKeyOf(doc), draft.title) : guide ? titleOf("guide", guide.title) : "Santamore";
+  const printTitle = form ? tx(docKeyOf(doc), "t", form.title[src]) : draft ? titleOf(docKeyOf(doc), draft.title) : guide ? titleOf(docKeyOf(doc), guide.title) : "Santamore";
   const doPrint = () => {
     setPrintWarn(null);
     const title = document.title;
@@ -406,10 +412,10 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
         <label className="block md:hidden">
           <span className="type-eyebrow block text-black/60">{t("documents")}</span>
           <select value={doc} onChange={(e) => setDoc(e.target.value)} className="mt-1 w-full rounded-brand bg-mist px-3 py-2 text-[15px]">
-            {showRegistration && pack.guide ? <optgroup label={t("guide")}><option value="guide">{titleOf("guide", pack.guide.title)}</option></optgroup> : null}
-            {showRegistration ? (
+            {sectionGuideDoc ? <optgroup label={t("guide")}><option value={sectionGuide}>{titleOf(sectionGuide, sectionGuideDoc.title)}</option></optgroup> : null}
+            {sectionForms.length > 0 ? (
               <optgroup label={t("forms")}>
-                {pack.forms.map((f) => <option key={f.id} value={f.id}>{f.label ?? f.id} · {titleOf(`form:${f.id}`, f.title)}</option>)}
+                {sectionForms.map((f) => <option key={f.id} value={f.id}>{f.label ?? f.id} · {titleOf(`form:${f.id}`, f.title)}</option>)}
               </optgroup>
             ) : null}
             {draftGroups.map((g) => (
@@ -420,19 +426,19 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
           </select>
         </label>
         <div className="hidden md:sticky md:top-6 md:block md:max-h-[calc(100vh-3rem)] md:overflow-y-auto md:overscroll-contain md:pr-2">
-          {showRegistration && pack.guide ? (
+          {sectionGuideDoc ? (
             <section className="pb-5">
               <p className="type-eyebrow text-black/60">{t("guide")}</p>
               <ul className="mt-2 flex flex-col gap-1">
-                <NavItem active={doc === "guide"} onClick={() => setDoc("guide")} label={titleOf("guide", pack.guide.title)} />
+                <NavItem active={doc === sectionGuide} onClick={() => setDoc(sectionGuide)} label={titleOf(sectionGuide, sectionGuideDoc.title)} />
               </ul>
             </section>
           ) : null}
-          {showRegistration ? (
+          {sectionForms.length > 0 ? (
           <section className="border-t-[0.5px] border-black/20 py-5">
             <p className="type-eyebrow text-black/60">{t("forms")}</p>
             <ul className="mt-2 flex flex-col gap-1">
-              {pack.forms.map((f) => <NavItem key={f.id} active={doc === f.id} onClick={() => setDoc(f.id)} label={`${f.label ?? f.id} · ${titleOf(`form:${f.id}`, f.title)}`} />)}
+              {sectionForms.map((f) => <NavItem key={f.id} active={doc === f.id} onClick={() => setDoc(f.id)} label={`${f.label ?? f.id} · ${titleOf(`form:${f.id}`, f.title)}`} />)}
             </ul>
           </section>
           ) : null}
@@ -511,10 +517,10 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
             <>
               <div className="lp-head">
                 <p className="lp-file">{guide.file}</p>
-                <h2 className="lp-title">{titleOf("guide", guide.title)}</h2>
+                <h2 className="lp-title">{titleOf(docKeyOf(doc), guide.title)}</h2>
                 <p className="lp-subtitle lp-screen">{t("guideHint")}</p>
               </div>
-              <div className="lp-prose lp-guide" dangerouslySetInnerHTML={{ __html: isSourceLang(lang) ? guide.html : translatedHtml(guide.html, i18n[i18nKey("guide", lang)]) }} />
+              <div className="lp-prose lp-guide" dangerouslySetInnerHTML={{ __html: isSourceLang(lang) ? guide.html : translatedHtml(guide.html, i18n[i18nKey(docKeyOf(doc), lang)]) }} />
             </>
           ) : form ? (
             <>
@@ -524,9 +530,9 @@ export function LegalPackApp({ pack, saved, locale, initialDoc }: Props) {
                 <p className="lp-subtitle">{tx(docKey, "s", form.subtitle[src])}</p>
                 <p className="lp-note" dangerouslySetInnerHTML={{ __html: tx(docKey, "n", form.note[src]) }} />
               </div>
-              {overrides[form.id] && sourceNewer(saved, `form:${form.id}`, pack.builtAt) ? (
+              {overrides[form.id] && sourceNewer(saved, `form:${form.id}`, formBuiltAt) ? (
                 <p className="lp-screen mb-4 flex flex-wrap items-center gap-3 rounded-brand bg-sand px-4 py-3 text-[14px] text-black/70">
-                  <span>{t("formSourceUpdated", { date: pack.builtAt })}</span>
+                  <span>{t("formSourceUpdated", { date: formBuiltAt })}</span>
                   <button type="button" onClick={() => { setOverrides((prev) => { const rest = { ...prev }; delete rest[form.id]; return rest; }); markDirty(`form:${form.id}`); }}
                     className="rounded-brand bg-paper px-3 py-1.5 text-[14px] font-semibold text-sea hover:bg-mist-2">
                     {t("formLoadSource")}
